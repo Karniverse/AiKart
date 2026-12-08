@@ -338,12 +338,12 @@
 		left: 50%;
 		bottom: max(18px, env(safe-area-inset-bottom));
 		transform: translate(-50%, 10px);
-		width: min(94vw, 840px);
+		width: min(94vw, 56rem);
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		padding: 12px 14px;
-		border-radius: 16px;
+		gap: 0.65rem;
+		padding: 0.75rem 0.9rem;
+		border-radius: 1rem;
 		background: rgba(12, 15, 24, 0.82);
 		backdrop-filter: blur(14px);
 		-webkit-backdrop-filter: blur(14px);
@@ -394,12 +394,12 @@
 
 	.hud-btn,
 	.hud-select {
-		height: 36px;
-		padding: 0 12px;
+		height: 2.3rem;
+		padding: 0 0.75rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: 10px;
+		border-radius: 0.65rem;
 		border: 1px solid rgba(255, 255, 255, 0.16);
 		background: rgba(255, 255, 255, 0.08);
 		color: #ffffff;

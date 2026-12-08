@@ -69,11 +69,11 @@
 	}
 
 	.modal-card {
-		width: min(100%, 460px);
+		width: min(100%, 30rem);
 		background: var(--bg-surface-solid);
 		border: 1px solid var(--border-strong);
-		border-radius: 18px;
-		padding: 18px 20px;
+		border-radius: 1.15rem;
+		padding: 1.15rem 1.25rem;
 		box-shadow: var(--shadow-card);
 		color: var(--text-primary);
 	}

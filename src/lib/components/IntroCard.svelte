@@ -106,22 +106,22 @@
 
 <style>
 	.hero-wrap {
-		max-width: 1480px;
+		max-width: 1680px;
 		margin: 0 auto;
-		padding: 16px 16px 8px;
+		padding: 1rem 1rem 0.5rem;
 	}
 
 	.hero-card {
 		display: grid;
-		grid-template-columns: 1fr minmax(240px, 460px) 1fr;
+		grid-template-columns: 1fr minmax(240px, 23.5rem) 1fr;
 		align-items: center;
-		gap: 16px;
-		padding: 14px 18px;
+		gap: 0.9rem;
+		padding: 0.9rem 1.15rem;
 		background: var(--bg-surface);
 		backdrop-filter: blur(14px);
 		-webkit-backdrop-filter: blur(14px);
 		border: 1px solid var(--border-subtle);
-		border-radius: 20px;
+		border-radius: 1.25rem;
 		box-shadow: var(--shadow-card);
 	}
 
@@ -171,16 +171,16 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 7px;
-		height: 40px;
-		padding: 0 13px;
-		border-radius: 12px;
+		gap: 0.45rem;
+		height: 2.55rem;
+		padding: 0 0.85rem;
+		border-radius: 0.75rem;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
 		color: var(--text-primary);
 		text-decoration: none;
 		font-weight: 500;
-		font-size: 0.88rem;
+		font-size: 0.9rem;
 		cursor: pointer;
 		white-space: nowrap;
 		transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
@@ -202,16 +202,16 @@
 	}
 
 	.help-btn {
-		width: 40px;
+		width: 2.55rem;
 		padding: 0;
 		font-family: 'Space Grotesk', sans-serif;
 		font-weight: 700;
 	}
 
 	.pill-icon {
-		width: 20px;
-		height: 20px;
-		border-radius: 6px;
+		width: 1.3rem;
+		height: 1.3rem;
+		border-radius: 0.38rem;
 		background: #ffffff;
 		padding: 2px;
 		object-fit: contain;
@@ -219,15 +219,14 @@
 
 	.stats-pill {
 		display: inline-flex;
-		align-items: baseline;
-		gap: 7px;
-		height: 40px;
-		padding: 0 13px;
-		border-radius: 12px;
+		align-items: center;
+		gap: 0.45rem;
+		height: 2.55rem;
+		padding: 0 0.85rem;
+		border-radius: 0.75rem;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
-		font-size: 0.84rem;
-		line-height: 38px;
+		font-size: 0.86rem;
 		white-space: nowrap;
 	}
 

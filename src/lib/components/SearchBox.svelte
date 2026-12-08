@@ -5,6 +5,7 @@
 		query = $bindable(''),
 		orientation = $bindable('all'),
 		sortBy = $bindable('newest'),
+		density = $bindable('cozy'),
 		favoritesOnly = $bindable(false),
 		colorFilter = $bindable('all'),
 		favoriteCount = 0,
@@ -18,6 +19,12 @@
 		{ id: 'portrait', label: 'Portrait' },
 		{ id: 'landscape', label: 'Landscape' },
 		{ id: 'square', label: 'Square' }
+	];
+
+	const densities = [
+		{ id: 'compact', label: 'Compact' },
+		{ id: 'cozy', label: 'Cozy' },
+		{ id: 'large', label: 'Large' }
 	];
 
 	function handleGlobalKeyDown(event) {
@@ -110,6 +117,20 @@
 						<option value="largest">Largest file</option>
 					</select>
 				</label>
+
+				<div class="density-pills" role="group" aria-label="Grid density">
+					{#each densities as opt (opt.id)}
+						<button
+							type="button"
+							class="filter-pill"
+							class:active={density === opt.id}
+							aria-pressed={density === opt.id}
+							onclick={() => (density = opt.id)}
+						>
+							{opt.label}
+						</button>
+					{/each}
+				</div>
 			</div>
 		</div>
 
@@ -150,9 +171,9 @@
 	}
 
 	.toolbar-wrap {
-		max-width: 1480px;
+		max-width: 1680px;
 		margin: 0 auto;
-		padding: 6px 16px 16px;
+		padding: 0.4rem 1rem 1rem;
 	}
 
 	.toolbar {
@@ -160,35 +181,35 @@
 		align-items: center;
 		justify-content: space-between;
 		flex-wrap: wrap;
-		gap: 12px;
-		padding: 10px 14px;
+		gap: 0.75rem;
+		padding: 0.65rem 0.9rem;
 		background: var(--bg-surface);
 		backdrop-filter: blur(12px);
 		-webkit-backdrop-filter: blur(12px);
 		border: 1px solid var(--border-subtle);
-		border-radius: 16px;
+		border-radius: 1rem;
 		box-shadow: var(--shadow-card);
 	}
 
 	.search-field {
 		position: relative;
-		flex: 1 1 260px;
+		flex: 1 1 16rem;
 		display: flex;
 		align-items: center;
 	}
 
 	.search-icon {
 		position: absolute;
-		left: 12px;
+		left: 0.75rem;
 		color: var(--text-secondary);
 		pointer-events: none;
 	}
 
 	.search-input {
 		width: 100%;
-		height: 40px;
-		padding: 0 38px 0 38px;
-		border-radius: 10px;
+		height: 2.55rem;
+		padding: 0 2.4rem;
+		border-radius: 0.65rem;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-input);
 		color: var(--text-primary);
@@ -249,23 +270,25 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+		flex-wrap: wrap;
 	}
 
-	.filter-pills {
+	.filter-pills,
+	.density-pills {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		padding: 4px;
-		border-radius: 10px;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		border-radius: 0.65rem;
 		background: var(--bg-pill);
 		border: 1px solid var(--border-subtle);
 	}
 
 	.filter-pill {
-		height: 30px;
-		padding: 0 11px;
+		height: 1.95rem;
+		padding: 0 0.7rem;
 		border: none;
-		border-radius: 7px;
+		border-radius: 0.45rem;
 		background: transparent;
 		color: var(--text-secondary);
 		font-size: 0.84rem;
@@ -284,13 +307,13 @@
 	}
 
 	.fav-filter-btn {
-		height: 38px;
-		padding: 0 12px;
+		height: 2.45rem;
+		padding: 0 0.75rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		border-radius: 10px;
+		gap: 0.4rem;
+		border-radius: 0.65rem;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
 		color: var(--text-secondary);
@@ -313,9 +336,9 @@
 	}
 
 	.sort-select {
-		padding: 8px 12px;
+		padding: 0.52rem 0.75rem;
 		line-height: 1.3;
-		border-radius: 10px;
+		border-radius: 0.65rem;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-input);
 		color: var(--text-primary);
@@ -353,16 +376,16 @@
 	}
 
 	.color-pill {
-		height: 30px;
-		padding: 0 10px;
+		height: 1.95rem;
+		padding: 0 0.68rem;
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 0.4rem;
 		border-radius: 999px;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
 		color: var(--text-secondary);
-		font-size: 0.8rem;
+		font-size: 0.82rem;
 		font-weight: 500;
 		cursor: pointer;
 		white-space: nowrap;
@@ -427,6 +450,13 @@
 			display: grid;
 			grid-template-columns: 1fr 1fr;
 			gap: 8px;
+		}
+
+		.density-pills {
+			grid-column: 1 / -1;
+			width: 100%;
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 
 		.fav-filter-btn,

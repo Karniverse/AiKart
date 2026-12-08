@@ -5,6 +5,7 @@
 	import Gallery from '#lib/components/Gallery.svelte';
 	import Slideshow from '#lib/components/Slideshow.svelte';
 	import ShortcutsModal from '#lib/components/ShortcutsModal.svelte';
+	import BackToTop from '#lib/components/BackToTop.svelte';
 	import {
 		fetchGalleryImages,
 		getSampleImages,
@@ -21,6 +22,7 @@
 	let searchQuery = $state('');
 	let orientation = $state('all');
 	let sortBy = $state('newest');
+	let density = $state('cozy');
 	let favoritesOnly = $state(false);
 	let colorFilter = $state('all');
 	let ambientGlow = $state(true);
@@ -103,6 +105,15 @@
 		sortBy = 'newest';
 	}
 
+	function setDensity(next) {
+		density = next;
+		try {
+			localStorage.setItem('aikart-density', next);
+		} catch {
+			// Ignore storage failures.
+		}
+	}
+
 	function toggleAmbient() {
 		ambientGlow = !ambientGlow;
 		try {
@@ -162,6 +173,10 @@
 		try {
 			const savedGlow = localStorage.getItem('aikart-ambient-glow');
 			if (savedGlow === '0') ambientGlow = false;
+			const savedDensity = localStorage.getItem('aikart-density');
+			if (savedDensity === 'compact' || savedDensity === 'cozy' || savedDensity === 'large') {
+				density = savedDensity;
+			}
 		} catch {}
 
 		const params = new URLSearchParams(window.location.search);
@@ -211,6 +226,7 @@
 		bind:query={searchQuery}
 		bind:orientation
 		bind:sortBy
+		bind:density={() => density, setDensity}
 		bind:favoritesOnly
 		bind:colorFilter
 		favoriteCount={favoriteImages.length}
@@ -222,6 +238,7 @@
 		bind:selectedIndex
 		{favoriteNames}
 		{ambientGlow}
+		{density}
 		{loading}
 		{errorMessage}
 		onLoadSamples={loadSampleImages}
@@ -240,4 +257,6 @@
 	/>
 
 	<ShortcutsModal open={shortcutsOpen} onClose={() => (shortcutsOpen = false)} />
+
+	<BackToTop hidden={selectedIndex !== null || slideshowActive || shortcutsOpen} />
 </main>

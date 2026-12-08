@@ -604,17 +604,17 @@
 	}
 
 	.bar-btn {
-		height: 36px;
-		padding: 0 11px;
+		height: 2.3rem;
+		padding: 0 0.72rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		border-radius: 10px;
+		gap: 0.4rem;
+		border-radius: 0.65rem;
 		border: 1px solid rgba(255, 255, 255, 0.16);
 		background: rgba(255, 255, 255, 0.08);
 		color: #ffffff;
-		font-size: 0.83rem;
+		font-size: 0.84rem;
 		font-weight: 500;
 		cursor: pointer;
 		transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
@@ -645,7 +645,7 @@
 	}
 
 	.close-btn {
-		width: 36px;
+		width: 2.3rem;
 		padding: 0;
 		font-size: 1.35rem;
 		line-height: 1;
@@ -840,15 +840,15 @@
 
 	/* Info / Recipe Sidebar */
 	.info-drawer {
-		width: 340px;
+		width: 21rem;
 		flex-shrink: 0;
 		overflow-y: auto;
-		padding: 16px;
+		padding: 1rem;
 		background: rgba(15, 19, 30, 0.92);
 		border-left: 1px solid rgba(255, 255, 255, 0.12);
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 0.9rem;
 	}
 
 	.drawer-header {
@@ -1010,13 +1010,13 @@
 		position: absolute;
 		top: 50%;
 		transform: translateY(-50%);
-		width: 42px;
-		height: 50px;
+		width: 2.7rem;
+		height: 3.2rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		border: 1px solid rgba(255, 255, 255, 0.16);
-		border-radius: 12px;
+		border-radius: 0.75rem;
 		background: rgba(15, 20, 32, 0.68);
 		color: #ffffff;
 		font-size: 1.35rem;

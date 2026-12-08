@@ -9,6 +9,7 @@
 		selectedIndex = $bindable(null),
 		favoriteNames = new Set(),
 		ambientGlow = true,
+		density = 'cozy',
 		loading = false,
 		errorMessage = '',
 		onLoadSamples = null,
@@ -21,17 +22,26 @@
 	let visibleLimit = $state(BATCH_SIZE);
 	let sentinelEl = $state(null);
 
-	let columnCount = $derived(
-		innerWidth >= 1400
-			? 5
-			: innerWidth >= 1100
-				? 4
-				: innerWidth >= 768
-					? 3
-					: innerWidth >= 380
-						? 2
-						: 1
-	);
+	let columnCount = $derived.by(() => {
+		if (density === 'compact') {
+			if (innerWidth >= 1600) return 6;
+			if (innerWidth >= 1200) return 5;
+			if (innerWidth >= 820) return 4;
+			if (innerWidth >= 540) return 3;
+			return 2;
+		}
+		if (density === 'large') {
+			if (innerWidth >= 1600) return 4;
+			if (innerWidth >= 1060) return 3;
+			if (innerWidth >= 600) return 2;
+			return 1;
+		}
+		if (innerWidth >= 1760) return 5;
+		if (innerWidth >= 1200) return 4;
+		if (innerWidth >= 820) return 3;
+		if (innerWidth >= 380) return 2;
+		return 1;
+	});
 
 	let visibleImages = $derived(images.slice(0, visibleLimit));
 	let hasMore = $derived(visibleLimit < images.length);
@@ -158,27 +168,27 @@
 
 <style>
 	.gallery-wrap {
-		max-width: 1480px;
+		max-width: 1680px;
 		margin: 0 auto;
-		padding: 0 16px 48px;
+		padding: 0 1rem 3rem;
 	}
 
 	.masonry {
 		display: grid;
 		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-		gap: 14px;
+		gap: 0.9rem;
 		align-items: start;
 	}
 
 	.masonry.single {
-		max-width: 440px;
+		max-width: 28rem;
 		margin: 0 auto;
 	}
 
 	.masonry-col {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 0.9rem;
 		min-width: 0;
 	}
 

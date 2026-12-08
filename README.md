@@ -4,8 +4,8 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
 
 ## Features
 
-- **Dark & Light Themes:** Obsidian dark default and clean light mode, persisted in `localStorage`.
-- **Balanced Uncropped Masonry Grid:** Responsive 1–5 column masonry layout displaying full uncropped thumbnails, reserving exact aspect ratios with shimmer placeholders and progressive batching (`48` cards per batch via `IntersectionObserver`) for smooth scrolling at scale.
+- **Dark & Light Themes + Installable PWA:** Obsidian dark default and clean light mode (`localStorage`), plus `manifest.webmanifest` and SvelteKit service worker shell caching for home-screen installation.
+- **Balanced Uncropped Masonry Grid:** Responsive masonry layout with **Grid Density** selection (`Compact`, `Cozy`, `Large`), exact aspect ratios with shimmer placeholders, and progressive batching (`48` cards per batch via `IntersectionObserver`).
 - **3D Tilt & Holographic Foil Cards:** Pointer-tracked subtle 3D tilt and specular sheen on desktop hover, plus quick **Favorite (`♥`)** and **Download Original** buttons.
 - **Search, Favorites, Color Palette, Filtering & Sorting:**
   - Live search by artwork name, AI prompt, or model (`/` shortcut to focus).
@@ -19,10 +19,10 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
   - **Details & AI Recipe Sidebar (`I`):** Hidden behind a top-bar **Info** button; displays file metadata, clickable dominant hex palette chips, plus embedded AI generation recipe (`Model`, `Sampler`, `Steps`, `CFG`, `Seed`, `Prompt` with 1-click Copy, and `Negative Prompt`) when present.
   - **Ambient Glow (`Glow`):** Dynamically tints the Lightbox and Slideshow backdrop using the active artwork's extracted palette colors.
   - **Wallpaper Framing Preview (`Frame`):** Preview how an artwork looks cropped inside a **Phone Lockscreen** or **Desktop** mockup before downloading.
-  - **Shareable Deep-Links (`Share`):** Copies a direct `?art=<name>` URL that automatically opens that artwork in Lightbox.
+  - **Shareable Deep-Links (`Share`) & Dynamic `og:image`:** Copies a direct `?art=<name>` URL; Cloudflare Pages middleware (`functions/_middleware.js`) injects dynamic Open Graph `og:image` / `og:title` tags for rich chat link previews.
   - **Zoom (`Z`), Favorites (`F`), Keyboard (`←`/`→`/`Esc`), Touch Swipe, and Auto-Scrolling Strip.**
-- **Fullscreen Slideshow (`Slideshow`) & Random Jump (`Surprise` / `S`):**
-  - Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←`/`→`), `Random` vs `In Order`, **Ken Burns Motion (`On`/`Off`)**, **All vs Favorites** toggle, configurable duration (`3s`–`12s`), progress bar, and original download.
+- **Fullscreen Slideshow (`Slideshow`), Random Jump (`Surprise` / `S`), & Back to Top:**
+  - Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←`/`→`), `Random` vs `In Order`, **Ken Burns Motion (`On`/`Off`)**, **All vs Favorites** toggle, configurable duration (`3s`–`12s`), progress bar, and original download, plus a floating **Back to Top** progress button on scroll.
 - **Keyboard Shortcuts Modal (`?`):** Quick reference modal accessible anytime.
 - **Offline Preview Mode:** Built-in sample gallery via `?demo=1` (or fallback button when the remote host is unreachable).
 
@@ -131,7 +131,8 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
 
 ## Future Ideas
 
-- Dynamic `og:image` link previews via a Cloudflare Pages Function for shared `?art=` links
+- Model filter pills auto-generated from `meta.model`
+- Clean display title formatting on gallery cards
 
 ## License
 

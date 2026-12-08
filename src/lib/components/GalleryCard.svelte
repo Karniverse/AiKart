@@ -275,12 +275,12 @@
 	}
 
 	.card-btn {
-		width: 32px;
-		height: 32px;
+		width: 2.15rem;
+		height: 2.15rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: 9px;
+		border-radius: 0.6rem;
 		border: 1px solid rgba(255, 255, 255, 0.24);
 		background: rgba(15, 23, 42, 0.74);
 		backdrop-filter: blur(8px);
