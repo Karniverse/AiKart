@@ -1,4 +1,4 @@
-export const DEFAULT_HOST_URL = import.meta.env.VITE_IMAGE_HOST || 'https://opi.karmukil.in/AiKart/';
+export const DEFAULT_HOST_URL = import.meta.env.VITE_IMAGE_HOST || 'https://images.karmukil.in/';
 
 const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp)$/i;
 const NGINX_DATE_RE = /(\d{2}-[A-Za-z]{3}-\d{4}\s+\d{2}:\d{2})/;
@@ -60,8 +60,11 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 		const encodedName = segments.at(-1);
 		if (!encodedName || seen.has(encodedName)) continue;
 
-		// Skip thumbnail subfolder links if a server lists them flatly.
-		if (segments.length >= 2 && segments.at(-2) === 'th') continue;
+		// Skip generated subfolder links if a server lists them flatly.
+		const parentDir = segments.at(-2);
+		if (segments.length >= 2 && (parentDir === 'th' || parentDir === 'thumbnail' || parentDir === 'large')) {
+			continue;
+		}
 
 		seen.add(encodedName);
 
@@ -80,8 +83,12 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 
 		entries.push({
 			name: decodedName,
-			thumb: `${base}th/${encodedName}`,
-			full: `${base}${encodedName}`,
+			thumb: `${base}thumbnail/${encodedName}`,
+			full: `${base}large/${encodedName}`,
+			original: `${base}original/${encodedName}`,
+			width: 0,
+			height: 0,
+			size: 0,
 			date: parseListingDate(rowText)
 		});
 	}
@@ -91,41 +98,83 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 }
 
 /**
- * Fetch gallery images from either a JSON manifest/API or an HTML directory listing.
+ * Resolve a relative asset path from images.json against the host base URL.
+ * @param {string} base
+ * @param {string} rawPath
+ * @returns {string}
+ */
+function resolveAssetUrl(base, rawPath) {
+	if (/^https?:\/\//i.test(rawPath)) return rawPath;
+	const cleanPath = rawPath.replace(/^\/+/, '');
+	const encodedPath = cleanPath
+		.split('/')
+		.map((segment) => encodeURIComponent(segment))
+		.join('/');
+	return `${base}${encodedPath}`;
+}
+
+/**
+ * Normalize a JSON array of image entries from images.json or an API endpoint.
+ * Maps `large` to `full` for lightbox/slideshow display while keeping `original` for downloads.
+ * @param {Array<Record<string, any>>} data
+ * @param {string} base
+ */
+function normalizeManifestEntries(data, base) {
+	return data.map((item) => {
+		const name = item.name || item.file || 'Artwork';
+		const largePath = item.large || item.full || item.original || name;
+		const thumbPath = item.thumb || largePath;
+		const originalPath = item.original || item.full || largePath;
+
+		return {
+			name,
+			thumb: resolveAssetUrl(base, thumbPath),
+			full: resolveAssetUrl(base, largePath),
+			original: resolveAssetUrl(base, originalPath),
+			width: Number(item.width) || 0,
+			height: Number(item.height) || 0,
+			size: Number(item.size) || 0,
+			date: item.date ? new Date(item.date).getTime() || 0 : 0
+		};
+	});
+}
+
+/**
+ * Fetch gallery images from `images.json` (or fall back to an HTML directory listing on 404).
  * @param {string} [hostUrl]
  */
 export async function fetchGalleryImages(hostUrl = DEFAULT_HOST_URL) {
-	const base = normalizeBaseUrl(hostUrl);
-	const response = await fetch(base);
+	const isDirectJson = /\.json($|\?)/i.test(hostUrl);
+	const base = isDirectJson
+		? normalizeBaseUrl(hostUrl.replace(/[^/]+(\?.*)?$/, ''))
+		: normalizeBaseUrl(hostUrl);
+	const manifestUrl = isDirectJson ? hostUrl : `${base}images.json`;
 
-	if (!response.ok) {
-		throw new Error(`HTTP ${response.status} from ${base}`);
-	}
+	const response = await fetch(manifestUrl, { cache: 'no-cache' });
 
-	const contentType = response.headers.get('content-type') || '';
-	if (contentType.includes('application/json')) {
-		const data = await response.json();
-		if (!Array.isArray(data)) {
-			throw new Error('JSON response must be an array of image entries');
+	if (response.ok) {
+		const contentType = response.headers.get('content-type') || '';
+		if (contentType.includes('application/json') || isDirectJson || manifestUrl.endsWith('images.json')) {
+			const data = await response.json();
+			if (!Array.isArray(data)) {
+				throw new Error('images.json must contain a JSON array');
+			}
+			const entries = normalizeManifestEntries(data, base);
+			entries.sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
+			return entries;
 		}
-		return data.map((item) => {
-			const name = item.name || item.file || 'Artwork';
-			const full = item.full?.startsWith('http') ? item.full : `${base}${item.full || name}`;
-			const thumb = item.thumb
-				? item.thumb.startsWith('http')
-					? item.thumb
-					: `${base}${item.thumb}`
-				: full;
-			return {
-				name,
-				thumb,
-				full,
-				date: item.date ? new Date(item.date).getTime() || 0 : 0
-			};
-		});
 	}
 
-	const html = await response.text();
+	if (response.status !== 404 || isDirectJson) {
+		throw new Error(`HTTP ${response.status} from ${manifestUrl}`);
+	}
+
+	const fallbackResponse = await fetch(base);
+	if (!fallbackResponse.ok) {
+		throw new Error(`HTTP ${fallbackResponse.status} from ${base}`);
+	}
+
+	const html = await fallbackResponse.text();
 	const entries = parseHtmlDirectoryListing(html, base);
 	if (entries.length === 0) {
 		throw new Error(`No images found in listing at ${base}`);
@@ -138,8 +187,8 @@ export async function fetchGalleryImages(hostUrl = DEFAULT_HOST_URL) {
  */
 export function getSampleImages() {
 	return [
-		{ name: 'Header Animation (Sample)', thumb: '/header.gif', full: '/header.gif', date: 3 },
-		{ name: 'Fallback Artwork (Sample)', thumb: '/error.jpg', full: '/error.jpg', date: 2 },
-		{ name: 'Favicon Icon (Sample)', thumb: '/favicon.png', full: '/favicon.png', date: 1 }
+		{ name: 'Header Animation (Sample)', thumb: '/header.gif', full: '/header.gif', original: '/header.gif', width: 0, height: 0, size: 0, date: 3 },
+		{ name: 'Fallback Artwork (Sample)', thumb: '/error.jpg', full: '/error.jpg', original: '/error.jpg', width: 0, height: 0, size: 0, date: 2 },
+		{ name: 'Favicon Icon (Sample)', thumb: '/favicon.png', full: '/favicon.png', original: '/favicon.png', width: 0, height: 0, size: 0, date: 1 }
 	];
 }
