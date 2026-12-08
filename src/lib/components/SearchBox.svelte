@@ -1,8 +1,14 @@
 <script>
+	import { COLOR_BUCKETS } from '#lib/gallery.js';
+
 	let {
 		query = $bindable(''),
 		orientation = $bindable('all'),
-		sortBy = $bindable('newest')
+		sortBy = $bindable('newest'),
+		favoritesOnly = $bindable(false),
+		colorFilter = $bindable('all'),
+		favoriteCount = 0,
+		hasColors = false
 	} = $props();
 
 	let inputEl = $state(null);
@@ -47,7 +53,7 @@
 				type="search"
 				class="search-input"
 				bind:value={query}
-				placeholder="Search artworks by prompt or title..."
+				placeholder="Search artworks, prompts, or models..."
 				aria-label="Search images"
 			/>
 
@@ -80,16 +86,54 @@
 				{/each}
 			</div>
 
-			<label class="sort-wrap">
-				<span class="sr-only">Sort images</span>
-				<select class="sort-select" bind:value={sortBy} aria-label="Sort images">
-					<option value="newest">Newest first</option>
-					<option value="oldest">Oldest first</option>
-					<option value="name">Name (A–Z)</option>
-					<option value="largest">Largest file</option>
-				</select>
-			</label>
+			<div class="secondary-controls">
+				<button
+					type="button"
+					class="fav-filter-btn"
+					class:active={favoritesOnly}
+					aria-pressed={favoritesOnly}
+					onclick={() => (favoritesOnly = !favoritesOnly)}
+					title="Show only favorited artworks"
+				>
+					<svg viewBox="0 0 24 24" width="15" height="15" fill={favoritesOnly ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+					</svg>
+					<span>Favs ({favoriteCount})</span>
+				</button>
+
+				<label class="sort-wrap">
+					<span class="sr-only">Sort images</span>
+					<select class="sort-select" bind:value={sortBy} aria-label="Sort images">
+						<option value="newest">Newest first</option>
+						<option value="oldest">Oldest first</option>
+						<option value="name">Name (A–Z)</option>
+						<option value="largest">Largest file</option>
+					</select>
+				</label>
+			</div>
 		</div>
+
+		{#if hasColors}
+			<div class="color-row" role="group" aria-label="Filter by dominant color">
+				<span class="color-label">Palette:</span>
+				<div class="color-pills">
+					{#each COLOR_BUCKETS as bucket (bucket.id)}
+						<button
+							type="button"
+							class="color-pill"
+							class:active={colorFilter === bucket.id}
+							aria-pressed={colorFilter === bucket.id}
+							onclick={() => (colorFilter = bucket.id)}
+						>
+							{#if bucket.swatch}
+								<span class="swatch-dot" style={`background-color: ${bucket.swatch};`} aria-hidden="true"></span>
+							{/if}
+							<span>{bucket.label}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	</div>
 </section>
 
@@ -128,7 +172,7 @@
 
 	.search-field {
 		position: relative;
-		flex: 1 1 280px;
+		flex: 1 1 260px;
 		display: flex;
 		align-items: center;
 	}
@@ -201,6 +245,12 @@
 		flex-wrap: wrap;
 	}
 
+	.secondary-controls {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
 	.filter-pills {
 		display: inline-flex;
 		align-items: center;
@@ -233,6 +283,35 @@
 		color: var(--accent-contrast);
 	}
 
+	.fav-filter-btn {
+		height: 38px;
+		padding: 0 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		border-radius: 10px;
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-pill);
+		color: var(--text-secondary);
+		font-size: 0.85rem;
+		font-weight: 500;
+		cursor: pointer;
+		white-space: nowrap;
+		transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+	}
+
+	.fav-filter-btn:hover {
+		color: var(--text-primary);
+		background: var(--bg-pill-hover);
+	}
+
+	.fav-filter-btn.active {
+		background: rgba(225, 29, 72, 0.18);
+		border-color: rgba(251, 113, 133, 0.6);
+		color: #fb7185;
+	}
+
 	.sort-select {
 		padding: 8px 12px;
 		line-height: 1.3;
@@ -248,6 +327,65 @@
 
 	.sort-select:focus {
 		border-color: var(--accent);
+	}
+
+	.color-row {
+		flex-basis: 100%;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding-top: 8px;
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.color-label {
+		flex-shrink: 0;
+		font-size: 0.8rem;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
+	.color-pills {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+
+	.color-pill {
+		height: 30px;
+		padding: 0 10px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		border-radius: 999px;
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-pill);
+		color: var(--text-secondary);
+		font-size: 0.8rem;
+		font-weight: 500;
+		cursor: pointer;
+		white-space: nowrap;
+		transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+	}
+
+	.color-pill:hover {
+		color: var(--text-primary);
+		background: var(--bg-pill-hover);
+	}
+
+	.color-pill.active {
+		border-color: var(--accent);
+		background: var(--bg-pill-hover);
+		color: var(--text-primary);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+
+	.swatch-dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 999px;
+		flex-shrink: 0;
 	}
 
 	@media (max-width: 720px) {
@@ -284,10 +422,38 @@
 			font-size: 0.82rem;
 		}
 
+		.secondary-controls {
+			width: 100%;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 8px;
+		}
+
+		.fav-filter-btn,
 		.sort-wrap,
 		.sort-select {
 			width: 100%;
-			font-size: 0.86rem;
+			font-size: 0.84rem;
+		}
+
+		.color-row {
+			gap: 8px;
+		}
+
+		.color-label {
+			display: none;
+		}
+
+		.color-pills {
+			width: 100%;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			padding-bottom: 2px;
+		}
+
+		.color-pills::-webkit-scrollbar {
+			display: none;
 		}
 	}
 </style>

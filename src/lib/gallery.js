@@ -3,6 +3,7 @@ export const DEFAULT_HOST_URL = import.meta.env.VITE_IMAGE_HOST || 'https://imag
 const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp)$/i;
 const NGINX_DATE_RE = /(\d{2}-[A-Za-z]{3}-\d{4}\s+\d{2}:\d{2})/;
 const ISO_DATE_RE = /(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?)/;
+const FAVORITES_STORAGE_KEY = 'aikart-favorites';
 
 /**
  * Normalize a base URL so it always ends with a trailing slash.
@@ -48,6 +49,68 @@ export function formatDate(timestamp) {
 	}
 }
 
+export const COLOR_BUCKETS = [
+	{ id: 'all', label: 'All Colors', swatch: '' },
+	{ id: 'crimson', label: 'Crimson', swatch: '#f43f5e' },
+	{ id: 'amber', label: 'Amber', swatch: '#f59e0b' },
+	{ id: 'emerald', label: 'Emerald', swatch: '#10b981' },
+	{ id: 'teal', label: 'Teal', swatch: '#06b6d4' },
+	{ id: 'blue', label: 'Cobalt', swatch: '#3b82f6' },
+	{ id: 'violet', label: 'Violet', swatch: '#8b5cf6' },
+	{ id: 'mono', label: 'Mono', swatch: '#94a3b8' }
+];
+
+/**
+ * Map a #RRGGBB hex color into a perceptual color bucket for swatch filtering.
+ * @param {string} hex
+ * @returns {string}
+ */
+export function getColorBucket(hex) {
+	const match = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+	if (!match) return 'mono';
+
+	const num = parseInt(match[1], 16);
+	const r = ((num >> 16) & 255) / 255;
+	const g = ((num >> 8) & 255) / 255;
+	const b = (num & 255) / 255;
+
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const delta = max - min;
+	const l = (max + min) / 2;
+	const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+
+	if (s < 0.14 || l < 0.08 || l > 0.94) return 'mono';
+
+	let h = 0;
+	if (delta !== 0) {
+		if (max === r) h = ((g - b) / delta) % 6;
+		else if (max === g) h = (b - r) / delta + 2;
+		else h = (r - g) / delta + 4;
+		h = Math.round(h * 60);
+		if (h < 0) h += 360;
+	}
+
+	if (h < 20 || h >= 335) return 'crimson';
+	if (h < 68) return 'amber';
+	if (h < 155) return 'emerald';
+	if (h < 200) return 'teal';
+	if (h < 252) return 'blue';
+	return 'violet';
+}
+
+/**
+ * Check if any extracted palette color on an artwork matches the selected bucket.
+ * @param {string[]} colors
+ * @param {string} bucket
+ * @returns {boolean}
+ */
+export function matchesColorBucket(colors, bucket) {
+	if (!bucket || bucket === 'all') return true;
+	if (!Array.isArray(colors) || colors.length === 0) return false;
+	return colors.some((hex) => getColorBucket(hex) === bucket);
+}
+
 /**
  * Determine image orientation from pixel dimensions.
  * @param {number} width
@@ -60,6 +123,43 @@ export function getOrientation(width, height) {
 	if (ratio > 1.05) return 'landscape';
 	if (ratio < 0.95) return 'portrait';
 	return 'square';
+}
+
+/**
+ * Load saved favorite artwork keys from localStorage.
+ * @returns {string[]}
+ */
+export function loadFavoriteNames() {
+	try {
+		const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+		const parsed = raw ? JSON.parse(raw) : [];
+		return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Persist favorite artwork keys to localStorage.
+ * @param {string[]} names
+ */
+export function saveFavoriteNames(names) {
+	try {
+		localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(names));
+	} catch {
+		// Ignore storage errors in restricted environments.
+	}
+}
+
+/**
+ * Build a shareable URL pointing to a specific artwork in the Lightbox.
+ * @param {{ name: string }} image
+ * @returns {string}
+ */
+export function buildShareUrl(image) {
+	const url = new URL(window.location.href);
+	url.searchParams.set('art', image.name);
+	return url.toString();
 }
 
 /**
@@ -96,11 +196,6 @@ export async function downloadOriginalImage(image) {
 	}
 }
 
-/**
- * Extract a sortable timestamp from text near a directory listing link.
- * @param {string} text
- * @returns {number}
- */
 function parseListingDate(text) {
 	const nginxMatch = text.match(NGINX_DATE_RE);
 	if (nginxMatch) {
@@ -118,8 +213,7 @@ function parseListingDate(text) {
 }
 
 /**
- * Parse an HTML directory listing (Nginx autoindex, simple-http-server, Python http.server, etc.)
- * into normalized gallery image entries.
+ * Parse an HTML directory listing into normalized gallery image entries.
  * @param {string} html
  * @param {string} baseUrl
  */
@@ -171,7 +265,9 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 			width: 0,
 			height: 0,
 			size: 0,
-			date: parseListingDate(rowText)
+			date: parseListingDate(rowText),
+			meta: null,
+			colors: []
 		});
 	}
 
@@ -179,12 +275,6 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 	return entries;
 }
 
-/**
- * Resolve a relative asset path from images.json against the host base URL.
- * @param {string} base
- * @param {string} rawPath
- * @returns {string}
- */
 function resolveAssetUrl(base, rawPath) {
 	if (/^https?:\/\//i.test(rawPath)) return rawPath;
 	const cleanPath = rawPath.replace(/^\/+/, '');
@@ -195,12 +285,6 @@ function resolveAssetUrl(base, rawPath) {
 	return `${base}${encodedPath}`;
 }
 
-/**
- * Normalize a JSON array of image entries from images.json or an API endpoint.
- * Maps `large` to `full` for lightbox/slideshow display while keeping `original` for downloads.
- * @param {Array<Record<string, any>>} data
- * @param {string} base
- */
 function normalizeManifestEntries(data, base) {
 	return data.map((item) => {
 		const name = item.name || item.file || 'Artwork';
@@ -216,7 +300,11 @@ function normalizeManifestEntries(data, base) {
 			width: Number(item.width) || 0,
 			height: Number(item.height) || 0,
 			size: Number(item.size) || 0,
-			date: item.date ? new Date(item.date).getTime() || 0 : 0
+			date: item.date ? new Date(item.date).getTime() || 0 : 0,
+			meta: item.meta && typeof item.meta === 'object' ? item.meta : null,
+			colors: Array.isArray(item.colors)
+				? item.colors.filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
+				: []
 		};
 	});
 }
@@ -277,7 +365,18 @@ export function getSampleImages() {
 			width: 1200,
 			height: 675,
 			size: 497215,
-			date: 1765190400000
+			date: 1765190400000,
+			colors: ['#8b5cf6', '#38bdf8', '#1e1b4b'],
+			meta: {
+				prompt:
+					'ethereal cosmic aurora swirling over futuristic glass spires, volumetric lighting, ultra detailed digital art, 8k',
+				negative: 'blurry, lowres, watermark, distorted text',
+				model: 'animaPencilXL_v500',
+				seed: '475840262',
+				steps: '28',
+				sampler: 'DPM++ 2M Karras',
+				cfg: '7.0'
+			}
 		},
 		{
 			name: 'Error Horizon (Landscape Sample)',
@@ -287,7 +386,9 @@ export function getSampleImages() {
 			width: 1280,
 			height: 720,
 			size: 96619,
-			date: 1765104000000
+			date: 1765104000000,
+			colors: ['#f59e0b', '#f43f5e', '#292524'],
+			meta: null
 		},
 		{
 			name: 'AiKart Emblem (Square Sample)',
@@ -297,7 +398,13 @@ export function getSampleImages() {
 			width: 512,
 			height: 512,
 			size: 10443,
-			date: 1765017600000
+			date: 1765017600000,
+			colors: ['#14b8a6', '#3b82f6', '#0f172a'],
+			meta: {
+				prompt: 'minimalist neon monogram crest on dark obsidian background, crisp vector lines',
+				model: 'flux-dev-fp8',
+				seed: '91827364'
+			}
 		}
 	];
 }

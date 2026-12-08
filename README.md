@@ -5,17 +5,25 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
 ## Features
 
 - **Dark & Light Themes:** Obsidian dark default and clean light mode, persisted in `localStorage`.
-- **Balanced Uncropped Masonry Grid:** Responsive 1–5 column masonry layout displaying full uncropped thumbnails, reserving exact aspect ratios with shimmer placeholders for zero layout shift.
-- **Instant Search, Filtering & Sorting:**
-  - Live search by artwork title/filename (`/` keyboard shortcut to focus).
-  - Orientation filter pills (`All`, `Portrait`, `Landscape`, `Square`).
+- **Balanced Uncropped Masonry Grid:** Responsive 1–5 column masonry layout displaying full uncropped thumbnails, reserving exact aspect ratios with shimmer placeholders and progressive batching (`48` cards per batch via `IntersectionObserver`) for smooth scrolling at scale.
+- **3D Tilt & Holographic Foil Cards:** Pointer-tracked subtle 3D tilt and specular sheen on desktop hover, plus quick **Favorite (`♥`)** and **Download Original** buttons.
+- **Search, Favorites, Color Palette, Filtering & Sorting:**
+  - Live search by artwork name, AI prompt, or model (`/` shortcut to focus).
+  - Orientation pills (`All`, `Portrait`, `Landscape`, `Square`), **Favorites (`♥`)** filter persisted in `localStorage`, and perceptual **Dominant Color Palette** swatches.
   - Sorting (`Newest first`, `Oldest first`, `Name (A–Z)`, `Largest file`).
 - **3-Tier Image Delivery (`thumbnail` / `large` / `original`):**
   - Grid & thumbnail strip load compressed `thumbnail/*.webp`.
   - Lightbox & slideshow load full-resolution compressed `large/*.webp` with neighbor preloading.
   - Download buttons fetch untouched `original/` files via CORS Blob download.
-- **Lightbox Viewer:** Metadata header (dimensions, file size, date, index), zoom toggle (`Z`), keyboard navigation (`←` / `→` / `Esc`), touch swipe, auto-scrolling thumbnail strip, and 1-click original download.
-- **Fullscreen Slideshow:** Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←` / `→`), `Random` vs `In Order` mode, configurable slide interval (`3s` / `5s` / `8s` / `12s`), progress bar, and direct download.
+- **Upgraded Lightbox Viewer:**
+  - **Details & AI Recipe Sidebar (`I`):** Hidden behind a top-bar **Info** button; displays file metadata, clickable dominant hex palette chips, plus embedded AI generation recipe (`Model`, `Sampler`, `Steps`, `CFG`, `Seed`, `Prompt` with 1-click Copy, and `Negative Prompt`) when present.
+  - **Ambient Glow (`Glow`):** Dynamically tints the Lightbox and Slideshow backdrop using the active artwork's extracted palette colors.
+  - **Wallpaper Framing Preview (`Frame`):** Preview how an artwork looks cropped inside a **Phone Lockscreen** or **Desktop** mockup before downloading.
+  - **Shareable Deep-Links (`Share`):** Copies a direct `?art=<name>` URL that automatically opens that artwork in Lightbox.
+  - **Zoom (`Z`), Favorites (`F`), Keyboard (`←`/`→`/`Esc`), Touch Swipe, and Auto-Scrolling Strip.**
+- **Fullscreen Slideshow (`Slideshow`) & Random Jump (`Surprise` / `S`):**
+  - Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←`/`→`), `Random` vs `In Order`, **Ken Burns Motion (`On`/`Off`)**, **All vs Favorites** toggle, configurable duration (`3s`–`12s`), progress bar, and original download.
+- **Keyboard Shortcuts Modal (`?`):** Quick reference modal accessible anytime.
 - **Offline Preview Mode:** Built-in sample gallery via `?demo=1` (or fallback button when the remote host is unreachable).
 
 ---
@@ -25,24 +33,25 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
 ```text
 AiKart/
 ├── src/
-│   ├── app.html                     # HTML shell, fonts, theme bootstrap
-│   ├── app.css                      # Theme variables & global styles
+│   ├── app.html                        # HTML shell, fonts, theme bootstrap
+│   ├── app.css                         # Theme variables & global styles
 │   ├── routes/
-│   │   ├── +layout.js               # Static prerender configuration
-│   │   ├── +layout.svelte           # Global stylesheet entry
-│   │   └── +page.svelte             # Main gallery page & reactive state
+│   │   ├── +layout.js                  # Static prerender configuration
+│   │   ├── +layout.svelte              # Global stylesheet entry
+│   │   └── +page.svelte                # Main gallery state, deep-links & shortcuts
 │   └── lib/
-│       ├── gallery.js               # Manifest/HTML loader, formatters & download helper
+│       ├── gallery.js                  # Manifest/HTML loader, favorites, share & download helpers
 │       └── components/
-│           ├── IntroCard.svelte     # Hero banner, stats, slideshow & theme controls
-│           ├── SearchBox.svelte     # Search input, orientation pills & sort selector
-│           ├── Gallery.svelte       # Balanced masonry grid & empty/error states
-│           ├── GalleryCard.svelte   # Uncropped artwork card, shimmer & hover download
-│           ├── Lightbox.svelte      # Fullscreen image viewer with zoom & thumbnail strip
-│           └── Slideshow.svelte     # Fullscreen slideshow with auto-hiding HUD
-├── static/                          # Static assets (header.gif, favicon.png, icons, error.jpg)
+│           ├── IntroCard.svelte        # Hero banner, stats, Surprise, Slideshow, Theme & Help
+│           ├── SearchBox.svelte        # Search input, orientation pills, Favs filter & sort
+│           ├── Gallery.svelte          # Balanced masonry grid, progressive batching & states
+│           ├── GalleryCard.svelte      # Uncropped card, shimmer, 3D tilt, fav & download
+│           ├── Lightbox.svelte         # Full viewer, Info recipe sidebar, Frame mockup & zoom
+│           ├── Slideshow.svelte        # Fullscreen slideshow with Ken Burns & auto-hiding HUD
+│           └── ShortcutsModal.svelte   # Keyboard shortcuts reference dialog
+├── static/                             # Static assets (header.gif, favicon.png, icons, error.jpg)
 ├── package.json
-└── vite.config.js                   # SvelteKit + @sveltejs/adapter-static config
+└── vite.config.js                      # SvelteKit + @sveltejs/adapter-static config
 ```
 
 ---
@@ -74,7 +83,7 @@ Static output is generated in `build/`.
 
 By default, [src/lib/gallery.js](src/lib/gallery.js) fetches `https://images.karmukil.in/images.json` (falling back to HTML directory listing parsing if `images.json` returns `404`).
 
-To override the image host during development or builds, set `VITE_IMAGE_HOST` in a `.env` file or environment variables:
+To override the image host during development or builds, set `VITE_IMAGE_HOST` in `.env` or Cloudflare Pages environment variables:
 
 ```env
 VITE_IMAGE_HOST=https://images.karmukil.in/
@@ -92,7 +101,17 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
     "width": 1440,
     "height": 2560,
     "size": 2249069,
-    "date": 1739382180575
+    "date": 1739382180575,
+    "colors": ["#8b5cf6", "#38bdf8", "#1e1b4b"],
+    "meta": {
+      "prompt": "...",
+      "negative": "...",
+      "model": "animaPencilXL_v500",
+      "seed": "475840262",
+      "steps": "28",
+      "sampler": "DPM++ 2M Karras",
+      "cfg": "7.0"
+    }
   }
 ]
 ```
@@ -112,11 +131,7 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
 
 ## Future Ideas
 
-- Shareable deep-links (`?art=<slug>`) that open directly in the Lightbox
-- Extracting embedded AI generation metadata (prompt, model, seed) into `images.json`
-- Dominant color extraction for ambient Lightbox glow and color-swatch filtering
-- Ken Burns motion in Slideshow & favorites collection (`localStorage`)
-- Interactive 3D tilt / holographic card effects
+- Dynamic `og:image` link previews via a Cloudflare Pages Function for shared `?art=` links
 
 ## License
 

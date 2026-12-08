@@ -1,17 +1,44 @@
 <script>
 	import { fade } from 'svelte/transition';
-	import { downloadOriginalImage, formatBytes, formatDate } from '#lib/gallery.js';
+	import {
+		buildShareUrl,
+		downloadOriginalImage,
+		formatBytes,
+		formatDate,
+		getOrientation
+	} from '#lib/gallery.js';
 
-	let { images = [], selectedIndex = $bindable(null) } = $props();
+	let {
+		images = [],
+		selectedIndex = $bindable(null),
+		favoriteNames = new Set(),
+		ambientGlow = true,
+		onToggleFavorite = () => {},
+		onToggleAmbient = () => {}
+	} = $props();
 
 	let zoomed = $state(false);
+	let showInfo = $state(false);
+	let frameMode = $state('none'); // 'none' | 'phone' | 'desktop'
 	let downloading = $state(false);
+	let copiedShare = $state(false);
+	let copiedPrompt = $state(false);
+	let copiedHex = $state('');
 	let stripEl = $state(null);
 	let startX = 0;
 
 	let selectedImage = $derived(
 		selectedIndex !== null && images[selectedIndex] ? images[selectedIndex] : null
 	);
+
+	let ambientStyle = $derived.by(() => {
+		if (!ambientGlow || !selectedImage?.colors?.length) return '';
+		const c1 = selectedImage.colors[0];
+		const c2 = selectedImage.colors[1] || c1;
+		return `background-image: radial-gradient(circle at 24% 38%, ${c1}42 0%, transparent 56%), radial-gradient(circle at 76% 62%, ${c2}38 0%, transparent 56%);`;
+	});
+
+	let isFavorite = $derived(selectedImage ? favoriteNames.has(selectedImage.name) : false);
 
 	let metaText = $derived.by(() => {
 		if (!selectedImage) return '';
@@ -24,9 +51,15 @@
 		return parts.join(' · ');
 	});
 
+	let hasAiMeta = $derived.by(() => {
+		const m = selectedImage?.meta;
+		return Boolean(m && (m.prompt || m.negative || m.model || m.seed || m.steps || m.sampler || m.cfg));
+	});
+
 	function close() {
 		selectedIndex = null;
 		zoomed = false;
+		frameMode = 'none';
 	}
 
 	function handleBackdropClick(event) {
@@ -48,6 +81,52 @@
 		if (selectedIndex !== null && selectedIndex > 0) {
 			selectedIndex -= 1;
 			zoomed = false;
+		}
+	}
+
+	function cycleFrameMode() {
+		zoomed = false;
+		frameMode = frameMode === 'none' ? 'phone' : frameMode === 'phone' ? 'desktop' : 'none';
+	}
+
+	function toggleZoom() {
+		frameMode = 'none';
+		zoomed = !zoomed;
+	}
+
+	async function handleShare() {
+		if (!selectedImage) return;
+		const url = buildShareUrl(selectedImage);
+		try {
+			await navigator.clipboard.writeText(url);
+			copiedShare = true;
+			setTimeout(() => (copiedShare = false), 1800);
+		} catch {
+			window.prompt('Copy artwork link:', url);
+		}
+	}
+
+	async function handleCopyPrompt() {
+		const prompt = selectedImage?.meta?.prompt;
+		if (!prompt) return;
+		try {
+			await navigator.clipboard.writeText(prompt);
+			copiedPrompt = true;
+			setTimeout(() => (copiedPrompt = false), 1800);
+		} catch {
+			// Ignore clipboard failures.
+		}
+	}
+
+	async function handleCopyHex(hex) {
+		try {
+			await navigator.clipboard.writeText(hex);
+			copiedHex = hex;
+			setTimeout(() => {
+				if (copiedHex === hex) copiedHex = '';
+			}, 1400);
+		} catch {
+			// Ignore clipboard failures.
 		}
 	}
 
@@ -87,14 +166,19 @@
 			close();
 		} else if (event.key === 'z' || event.key === 'Z') {
 			event.stopPropagation();
-			zoomed = !zoomed;
+			toggleZoom();
+		} else if (event.key === 'i' || event.key === 'I') {
+			event.stopPropagation();
+			showInfo = !showInfo;
+		} else if (event.key === 'f' || event.key === 'F') {
+			event.stopPropagation();
+			if (selectedImage) onToggleFavorite(selectedImage);
 		}
 	}
 
 	$effect(() => {
 		if (selectedIndex === null) return;
 
-		// Preload adjacent full-resolution previews.
 		for (const offset of [-1, 1]) {
 			const neighbor = images[selectedIndex + offset];
 			if (neighbor) {
@@ -103,7 +187,6 @@
 			}
 		}
 
-		// Keep active thumbnail centered in the strip.
 		const activeBtn = stripEl?.querySelector(`[data-index="${selectedIndex}"]`);
 		activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 	});
@@ -114,6 +197,7 @@
 {#if selectedImage}
 	<div
 		class="lightbox"
+		style={ambientStyle}
 		role="dialog"
 		aria-modal="true"
 		aria-label="Image viewer"
@@ -136,12 +220,45 @@
 				<button
 					type="button"
 					class="bar-btn"
+					class:active={showInfo}
+					onclick={() => (showInfo = !showInfo)}
+					aria-label="Toggle generation recipe and info"
+					title="Info & AI Recipe (I)"
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="10" />
+						<line x1="12" y1="16" x2="12" y2="12" />
+						<line x1="12" y1="8" x2="12.01" y2="8" />
+					</svg>
+					<span class="btn-label">Info</span>
+				</button>
+
+				<button
+					type="button"
+					class="bar-btn"
+					class:active={frameMode !== 'none'}
+					onclick={cycleFrameMode}
+					aria-label="Preview as phone or desktop wallpaper"
+					title="Preview as phone/desktop wallpaper"
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+						<line x1="12" y1="18" x2="12.01" y2="18" />
+					</svg>
+					<span class="btn-label">
+						{frameMode === 'none' ? 'Frame' : frameMode === 'phone' ? 'Phone' : 'Desktop'}
+					</span>
+				</button>
+
+				<button
+					type="button"
+					class="bar-btn"
 					class:active={zoomed}
-					onclick={() => (zoomed = !zoomed)}
+					onclick={toggleZoom}
 					aria-label={zoomed ? 'Fit image to screen' : 'Zoom image'}
 					title="Toggle zoom (Z)"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="11" cy="11" r="8" />
 						<line x1="21" y1="21" x2="16.65" y2="16.65" />
 						{#if zoomed}
@@ -156,12 +273,57 @@
 
 				<button
 					type="button"
+					class="bar-btn"
+					class:active={ambientGlow}
+					onclick={onToggleAmbient}
+					aria-label={ambientGlow ? 'Turn ambient glow off' : 'Turn ambient glow on'}
+					title="Toggle ambient glow"
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z" />
+						<path d="M5 17l.9 2.1L8 20l-2.1.9L5 23l-.9-2.1L2 20l2.1-.9L5 17z" />
+					</svg>
+					<span class="btn-label">Glow</span>
+				</button>
+
+				<button
+					type="button"
+					class="bar-btn"
+					class:fav-active={isFavorite}
+					onclick={() => onToggleFavorite(selectedImage)}
+					aria-label={isFavorite ? 'Remove favorite' : 'Add to favorites'}
+					title="Favorite (F)"
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" fill={isFavorite ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+					</svg>
+				</button>
+
+				<button
+					type="button"
+					class="bar-btn"
+					onclick={handleShare}
+					aria-label="Copy shareable link"
+					title="Copy direct link"
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="18" cy="5" r="3" />
+						<circle cx="6" cy="12" r="3" />
+						<circle cx="18" cy="19" r="3" />
+						<line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+						<line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+					</svg>
+					<span class="btn-label">{copiedShare ? 'Copied!' : 'Share'}</span>
+				</button>
+
+				<button
+					type="button"
 					class="bar-btn primary"
 					onclick={handleDownload}
 					disabled={downloading}
 					aria-label="Download original artwork"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
 						<polyline points="7 10 12 15 17 10" />
 						<line x1="12" y1="15" x2="12" y2="3" />
@@ -181,48 +343,188 @@
 			</div>
 		</div>
 
-		<div
-			class="stage"
-			class:zoomed
-			role="presentation"
-			onclick={handleBackdropClick}
-			ontouchstart={handleTouchStart}
-			ontouchend={handleTouchEnd}
-		>
-			<button
-				type="button"
-				class="nav-btn prev"
-				onclick={prev}
-				disabled={selectedIndex === 0}
-				aria-label="Previous image"
-			>
-				&#10094;
-			</button>
-
-			<button
-				type="button"
-				class="stage-zoom-btn"
+		<div class="body-area">
+			<div
+				class="stage"
 				class:zoomed
-				onclick={() => (zoomed = !zoomed)}
-				aria-label={zoomed ? 'Fit image to screen' : 'Zoom image'}
+				role="presentation"
+				onclick={handleBackdropClick}
+				ontouchstart={handleTouchStart}
+				ontouchend={handleTouchEnd}
 			>
-				<img
-					class="stage-img"
-					class:zoomed
-					src={selectedImage.full}
-					alt={selectedImage.name}
-				/>
-			</button>
+				<button
+					type="button"
+					class="nav-btn prev"
+					onclick={prev}
+					disabled={selectedIndex === 0}
+					aria-label="Previous image"
+				>
+					&#10094;
+				</button>
 
-			<button
-				type="button"
-				class="nav-btn next"
-				onclick={next}
-				disabled={selectedIndex === images.length - 1}
-				aria-label="Next image"
-			>
-				&#10095;
-			</button>
+				{#if frameMode === 'phone'}
+					<div class="mockup-phone">
+						<img class="mockup-bg" src={selectedImage.full} alt={selectedImage.name} />
+						<div class="phone-notch" aria-hidden="true"></div>
+						<div class="phone-clock" aria-hidden="true">
+							<span class="phone-date">Tue, Dec 8</span>
+							<span class="phone-time">12:45</span>
+						</div>
+						<div class="phone-bottom" aria-hidden="true">
+							<span class="phone-dot"></span>
+							<span class="phone-bar"></span>
+							<span class="phone-dot"></span>
+						</div>
+					</div>
+				{:else if frameMode === 'desktop'}
+					<div class="mockup-desktop">
+						<img class="mockup-bg" src={selectedImage.full} alt={selectedImage.name} />
+						<div class="desktop-dock" aria-hidden="true">
+							<span></span><span></span><span></span><span></span><span></span>
+						</div>
+					</div>
+				{:else}
+					<button
+						type="button"
+						class="stage-zoom-btn"
+						class:zoomed
+						onclick={toggleZoom}
+						aria-label={zoomed ? 'Fit image to screen' : 'Zoom image'}
+					>
+						<img
+							class="stage-img"
+							class:zoomed
+							src={selectedImage.full}
+							alt={selectedImage.name}
+						/>
+					</button>
+				{/if}
+
+				<button
+					type="button"
+					class="nav-btn next"
+					onclick={next}
+					disabled={selectedIndex === images.length - 1}
+					aria-label="Next image"
+				>
+					&#10095;
+				</button>
+			</div>
+
+			{#if showInfo}
+				<aside class="info-drawer" aria-label="Artwork details and AI recipe">
+					<div class="drawer-header">
+						<h3>Details &amp; Recipe</h3>
+						<button type="button" class="drawer-close" onclick={() => (showInfo = false)} aria-label="Close info panel">
+							&times;
+						</button>
+					</div>
+
+					<dl class="meta-grid">
+						{#if selectedImage.width > 0 && selectedImage.height > 0}
+							<div>
+								<dt>Resolution</dt>
+								<dd>{selectedImage.width} × {selectedImage.height}</dd>
+							</div>
+							<div>
+								<dt>Orientation</dt>
+								<dd class="cap">{getOrientation(selectedImage.width, selectedImage.height)}</dd>
+							</div>
+						{/if}
+						{#if selectedImage.size > 0}
+							<div>
+								<dt>Original Size</dt>
+								<dd>{formatBytes(selectedImage.size)}</dd>
+							</div>
+						{/if}
+						{#if selectedImage.date > 0}
+							<div>
+								<dt>Added</dt>
+								<dd>{formatDate(selectedImage.date)}</dd>
+							</div>
+						{/if}
+					</dl>
+
+					{#if selectedImage.colors?.length}
+						<div class="palette-section">
+							<span class="palette-label">Dominant Palette</span>
+							<div class="palette-chips">
+								{#each selectedImage.colors as hex (hex)}
+									<button
+										type="button"
+										class="palette-chip"
+										onclick={() => handleCopyHex(hex)}
+										title={`Copy ${hex}`}
+									>
+										<span class="palette-dot" style={`background-color: ${hex};`}></span>
+										<span>{copiedHex === hex ? 'Copied' : hex.toUpperCase()}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					{#if hasAiMeta}
+						<div class="recipe-section">
+							<dl class="meta-grid">
+								{#if selectedImage.meta.model}
+									<div class="span-2">
+										<dt>Model / Checkpoint</dt>
+										<dd>{selectedImage.meta.model}</dd>
+									</div>
+								{/if}
+								{#if selectedImage.meta.sampler}
+									<div>
+										<dt>Sampler</dt>
+										<dd>{selectedImage.meta.sampler}</dd>
+									</div>
+								{/if}
+								{#if selectedImage.meta.steps}
+									<div>
+										<dt>Steps</dt>
+										<dd>{selectedImage.meta.steps}</dd>
+									</div>
+								{/if}
+								{#if selectedImage.meta.cfg}
+									<div>
+										<dt>CFG Scale</dt>
+										<dd>{selectedImage.meta.cfg}</dd>
+									</div>
+								{/if}
+								{#if selectedImage.meta.seed}
+									<div>
+										<dt>Seed</dt>
+										<dd>{selectedImage.meta.seed}</dd>
+									</div>
+								{/if}
+							</dl>
+
+							{#if selectedImage.meta.prompt}
+								<div class="prompt-box">
+									<div class="prompt-head">
+										<span>Prompt</span>
+										<button type="button" class="copy-btn" onclick={handleCopyPrompt}>
+											{copiedPrompt ? 'Copied!' : 'Copy'}
+										</button>
+									</div>
+									<p>{selectedImage.meta.prompt}</p>
+								</div>
+							{/if}
+
+							{#if selectedImage.meta.negative}
+								<div class="prompt-box negative">
+									<div class="prompt-head">
+										<span>Negative Prompt</span>
+									</div>
+									<p>{selectedImage.meta.negative}</p>
+								</div>
+							{/if}
+						</div>
+					{:else}
+						<p class="no-meta">No embedded AI generation recipe found in this file.</p>
+					{/if}
+				</aside>
+			{/if}
 		</div>
 
 		<div class="strip" bind:this={stripEl}>
@@ -252,7 +554,7 @@
 		height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		background: rgba(6, 8, 14, 0.94);
+		background: rgba(6, 8, 14, 0.95);
 		backdrop-filter: blur(16px);
 		-webkit-backdrop-filter: blur(16px);
 		color: #f3f4f8;
@@ -265,9 +567,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 12px 16px;
+		padding: 10px 16px;
 		border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-		background: rgba(12, 15, 24, 0.72);
+		background: rgba(12, 15, 24, 0.78);
 	}
 
 	.title-block {
@@ -278,7 +580,7 @@
 	.title {
 		margin: 0;
 		font-family: 'Space Grotesk', sans-serif;
-		font-size: 1rem;
+		font-size: 0.98rem;
 		font-weight: 600;
 		white-space: nowrap;
 		overflow: hidden;
@@ -287,7 +589,7 @@
 
 	.subtitle {
 		margin: 2px 0 0;
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 		color: #9ca3b8;
 		display: flex;
 		gap: 6px;
@@ -297,25 +599,25 @@
 	.bar-actions {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 		flex-shrink: 0;
 	}
 
 	.bar-btn {
-		height: 38px;
-		padding: 0 12px;
+		height: 36px;
+		padding: 0 11px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 7px;
+		gap: 6px;
 		border-radius: 10px;
 		border: 1px solid rgba(255, 255, 255, 0.16);
 		background: rgba(255, 255, 255, 0.08);
 		color: #ffffff;
-		font-size: 0.85rem;
+		font-size: 0.83rem;
 		font-weight: 500;
 		cursor: pointer;
-		transition: background-color 0.16s ease, border-color 0.16s ease;
+		transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 	}
 
 	.bar-btn:hover:not(:disabled) {
@@ -332,26 +634,40 @@
 		background: var(--accent-strong);
 	}
 
+	.bar-btn.fav-active {
+		color: #fb7185;
+		border-color: rgba(251, 113, 133, 0.55);
+	}
+
 	.bar-btn:disabled {
 		opacity: 0.6;
 		cursor: wait;
 	}
 
 	.close-btn {
-		width: 38px;
+		width: 36px;
 		padding: 0;
-		font-size: 1.4rem;
+		font-size: 1.35rem;
 		line-height: 1;
+	}
+
+	.body-area {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: row;
+		overflow: hidden;
 	}
 
 	.stage {
 		position: relative;
 		flex: 1;
+		min-width: 0;
 		min-height: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 16px 64px;
+		padding: 14px 62px;
 		overflow: hidden;
 	}
 
@@ -398,12 +714,304 @@
 		height: auto;
 	}
 
+	/* Wallpaper Framing Mockups */
+	.mockup-phone {
+		position: relative;
+		flex-shrink: 0;
+		height: min(70dvh, 560px);
+		width: calc(min(70dvh, 560px) * 9 / 19.5);
+		border-radius: 34px;
+		border: 6px solid #262b3d;
+		overflow: hidden;
+		background: #090b12;
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
+	}
+
+	.mockup-desktop {
+		position: relative;
+		flex-shrink: 0;
+		width: min(78vw, 760px);
+		max-height: 68dvh;
+		aspect-ratio: 16 / 9;
+		border-radius: 14px;
+		border: 6px solid #262b3d;
+		overflow: hidden;
+		background: #090b12;
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
+	}
+
+	.mockup-bg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+		z-index: 1;
+	}
+
+	.phone-notch {
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 34%;
+		height: 18px;
+		border-radius: 999px;
+		background: #090b12;
+		z-index: 3;
+	}
+
+	.phone-clock {
+		position: absolute;
+		top: 0;
+		inset-inline: 0;
+		padding: 46px 12px 24px;
+		background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55) 0%, transparent 100%);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		color: #ffffff;
+		text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+		pointer-events: none;
+		z-index: 2;
+	}
+
+	.phone-date {
+		font-size: 0.78rem;
+		font-weight: 500;
+		opacity: 0.95;
+	}
+
+	.phone-time {
+		font-family: 'Space Grotesk', sans-serif;
+		font-size: 2.6rem;
+		font-weight: 700;
+		line-height: 1.05;
+	}
+
+	.phone-bottom {
+		position: absolute;
+		bottom: 12px;
+		inset-inline: 18px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		z-index: 2;
+	}
+
+	.phone-dot {
+		width: 26px;
+		height: 26px;
+		border-radius: 999px;
+		background: rgba(15, 23, 42, 0.55);
+		backdrop-filter: blur(8px);
+		border: 1px solid rgba(255, 255, 255, 0.25);
+	}
+
+	.phone-bar {
+		width: 36%;
+		height: 4px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.85);
+	}
+
+	.desktop-dock {
+		position: absolute;
+		bottom: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		gap: 8px;
+		padding: 6px 12px;
+		border-radius: 12px;
+		background: rgba(15, 23, 42, 0.62);
+		backdrop-filter: blur(10px);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		z-index: 2;
+	}
+
+	.desktop-dock span {
+		width: 18px;
+		height: 18px;
+		border-radius: 5px;
+		background: rgba(255, 255, 255, 0.72);
+	}
+
+	/* Info / Recipe Sidebar */
+	.info-drawer {
+		width: 340px;
+		flex-shrink: 0;
+		overflow-y: auto;
+		padding: 16px;
+		background: rgba(15, 19, 30, 0.92);
+		border-left: 1px solid rgba(255, 255, 255, 0.12);
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.drawer-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.drawer-header h3 {
+		margin: 0;
+		font-family: 'Space Grotesk', sans-serif;
+		font-size: 1rem;
+	}
+
+	.drawer-close {
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		background: rgba(255, 255, 255, 0.08);
+		color: #ffffff;
+		font-size: 1.1rem;
+		cursor: pointer;
+	}
+
+	.meta-grid {
+		margin: 0;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 10px;
+	}
+
+	.meta-grid > div {
+		padding: 8px 10px;
+		border-radius: 10px;
+		background: rgba(255, 255, 255, 0.05);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
+	.meta-grid > div.span-2 {
+		grid-column: 1 / -1;
+	}
+
+	.meta-grid dt {
+		font-size: 0.72rem;
+		color: #9ca3b8;
+		margin-bottom: 2px;
+	}
+
+	.meta-grid dd {
+		margin: 0;
+		font-size: 0.84rem;
+		font-weight: 500;
+		word-break: break-word;
+	}
+
+	.cap {
+		text-transform: capitalize;
+	}
+
+	.recipe-section {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.prompt-box {
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: rgba(255, 255, 255, 0.05);
+		border: 1px solid rgba(255, 255, 255, 0.1);
+	}
+
+	.prompt-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 6px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #cbd5e1;
+	}
+
+	.copy-btn {
+		padding: 3px 8px;
+		border-radius: 6px;
+		border: 1px solid rgba(255, 255, 255, 0.18);
+		background: rgba(139, 92, 246, 0.35);
+		color: #ffffff;
+		font-size: 0.72rem;
+		cursor: pointer;
+	}
+
+	.prompt-box p {
+		margin: 0;
+		font-size: 0.82rem;
+		line-height: 1.45;
+		color: #e5e7eb;
+		word-break: break-word;
+	}
+
+	.prompt-box.negative p {
+		color: #cbd5e1;
+	}
+
+	.no-meta {
+		margin: 0;
+		padding: 12px;
+		border-radius: 10px;
+		background: rgba(255, 255, 255, 0.04);
+		color: #9ca3b8;
+		font-size: 0.84rem;
+	}
+
+	.palette-section {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.palette-label {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #cbd5e1;
+	}
+
+	.palette-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.palette-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 9px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		background: rgba(255, 255, 255, 0.06);
+		color: #e5e7eb;
+		font-size: 0.75rem;
+		font-family: 'Space Grotesk', sans-serif;
+		cursor: pointer;
+	}
+
+	.palette-chip:hover {
+		background: rgba(255, 255, 255, 0.14);
+	}
+
+	.palette-dot {
+		width: 11px;
+		height: 11px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 255, 255, 0.35);
+	}
+
 	.nav-btn {
 		position: absolute;
 		top: 50%;
 		transform: translateY(-50%);
-		width: 44px;
-		height: 52px;
+		width: 42px;
+		height: 50px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -411,7 +1019,7 @@
 		border-radius: 12px;
 		background: rgba(15, 20, 32, 0.68);
 		color: #ffffff;
-		font-size: 1.4rem;
+		font-size: 1.35rem;
 		cursor: pointer;
 		z-index: 2;
 		transition: background-color 0.16s ease;
@@ -442,7 +1050,7 @@
 		padding: 10px 16px;
 		overflow-x: auto;
 		border-top: 1px solid rgba(255, 255, 255, 0.1);
-		background: rgba(12, 15, 24, 0.72);
+		background: rgba(12, 15, 24, 0.78);
 	}
 
 	.strip-btn {
@@ -466,14 +1074,35 @@
 
 	.strip-btn img {
 		display: block;
-		width: 48px;
-		height: 60px;
+		width: 46px;
+		height: 58px;
 		object-fit: cover;
+	}
+
+	@media (max-width: 768px) {
+		.body-area {
+			flex-direction: column;
+		}
+
+		.info-drawer {
+			width: 100%;
+			max-height: 40dvh;
+			border-left: none;
+			border-top: 1px solid rgba(255, 255, 255, 0.12);
+		}
 	}
 
 	@media (max-width: 640px) {
 		.top-bar {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
 			padding: 10px 12px;
+		}
+
+		.bar-actions {
+			width: 100%;
+			justify-content: space-between;
 		}
 
 		.btn-label {
@@ -481,19 +1110,24 @@
 		}
 
 		.bar-btn {
-			width: 36px;
+			flex: 1;
+			max-width: 44px;
 			height: 36px;
 			padding: 0;
 		}
 
 		.stage {
-			padding: 10px 10px;
+			padding: 10px;
+		}
+
+		.stage-img {
+			max-height: calc(100dvh - 210px);
 		}
 
 		.nav-btn {
-			width: 36px;
-			height: 44px;
-			font-size: 1.15rem;
+			width: 34px;
+			height: 42px;
+			font-size: 1.1rem;
 			background: rgba(15, 20, 32, 0.45);
 		}
 
@@ -510,8 +1144,8 @@
 		}
 
 		.strip-btn img {
-			width: 42px;
-			height: 52px;
+			width: 40px;
+			height: 50px;
 		}
 	}
 </style>

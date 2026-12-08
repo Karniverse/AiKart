@@ -7,7 +7,9 @@
 		totalBytes = 0,
 		theme = 'dark',
 		onToggleTheme = () => {},
-		onStartSlideshow = () => {}
+		onStartSlideshow = () => {},
+		onSurpriseMe = () => {},
+		onOpenShortcuts = () => {}
 	} = $props();
 
 	let sizeLabel = $derived(formatBytes(totalBytes));
@@ -28,6 +30,22 @@
 			>
 				<img class="pill-icon" src="/play.png" alt="" />
 				<span>Slideshow</span>
+			</button>
+			<button
+				type="button"
+				class="pill-btn"
+				onclick={onSurpriseMe}
+				disabled={totalCount === 0}
+				title="Open a random artwork (S)"
+			>
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="16 3 21 3 21 8" />
+					<line x1="4" y1="20" x2="21" y2="3" />
+					<polyline points="21 16 21 21 16 21" />
+					<line x1="15" y1="15" x2="21" y2="21" />
+					<line x1="4" y1="4" x2="9" y2="9" />
+				</svg>
+				<span>Surprise</span>
 			</button>
 		</div>
 
@@ -60,17 +78,27 @@
 				title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
 			>
 				{#if theme === 'dark'}
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="4" />
 						<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
 					</svg>
 					<span>Light</span>
 				{:else}
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
 					</svg>
 					<span>Dark</span>
 				{/if}
+			</button>
+
+			<button
+				type="button"
+				class="pill-btn help-btn"
+				onclick={onOpenShortcuts}
+				aria-label="Keyboard shortcuts"
+				title="Keyboard shortcuts (?)"
+			>
+				?
 			</button>
 		</div>
 	</div>
@@ -85,9 +113,9 @@
 
 	.hero-card {
 		display: grid;
-		grid-template-columns: 1fr minmax(260px, 520px) 1fr;
+		grid-template-columns: 1fr minmax(240px, 460px) 1fr;
 		align-items: center;
-		gap: 18px;
+		gap: 16px;
 		padding: 14px 18px;
 		background: var(--bg-surface);
 		backdrop-filter: blur(14px);
@@ -101,7 +129,7 @@
 	.hero-right {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		flex-wrap: wrap;
 	}
 
@@ -143,16 +171,16 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 8px;
-		height: 42px;
-		padding: 0 14px;
+		gap: 7px;
+		height: 40px;
+		padding: 0 13px;
 		border-radius: 12px;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
 		color: var(--text-primary);
 		text-decoration: none;
 		font-weight: 500;
-		font-size: 0.9rem;
+		font-size: 0.88rem;
 		cursor: pointer;
 		white-space: nowrap;
 		transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
@@ -173,9 +201,16 @@
 		border-color: rgba(139, 92, 246, 0.42);
 	}
 
+	.help-btn {
+		width: 40px;
+		padding: 0;
+		font-family: 'Space Grotesk', sans-serif;
+		font-weight: 700;
+	}
+
 	.pill-icon {
-		width: 22px;
-		height: 22px;
+		width: 20px;
+		height: 20px;
 		border-radius: 6px;
 		background: #ffffff;
 		padding: 2px;
@@ -185,14 +220,14 @@
 	.stats-pill {
 		display: inline-flex;
 		align-items: baseline;
-		gap: 8px;
-		height: 42px;
-		padding: 0 14px;
+		gap: 7px;
+		height: 40px;
+		padding: 0 13px;
 		border-radius: 12px;
 		border: 1px solid var(--border-subtle);
 		background: var(--bg-pill);
-		font-size: 0.86rem;
-		line-height: 40px;
+		font-size: 0.84rem;
+		line-height: 38px;
 		white-space: nowrap;
 	}
 
@@ -202,16 +237,16 @@
 
 	.stats-value {
 		font-family: 'Space Grotesk', sans-serif;
-		font-size: 1.02rem;
+		font-size: 1rem;
 		font-weight: 700;
 	}
 
 	.stats-sub {
 		color: var(--text-secondary);
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 	}
 
-	@media (max-width: 960px) {
+	@media (max-width: 1080px) {
 		.hero-card {
 			grid-template-columns: 1fr 1fr;
 			gap: 12px;
@@ -235,7 +270,7 @@
 		}
 	}
 
-	@media (max-width: 600px) {
+	@media (max-width: 640px) {
 		.hero-wrap {
 			padding: 10px 10px 6px;
 		}
@@ -247,17 +282,23 @@
 
 		.hero-left,
 		.hero-right {
-			justify-content: space-between;
 			width: 100%;
+			justify-content: space-between;
 		}
 
 		.hero-left .pill-btn {
 			flex: 1;
+			padding: 0 8px;
+			font-size: 0.82rem;
 		}
 
 		.stats-pill {
 			flex: 1;
 			justify-content: center;
+		}
+
+		.help-btn {
+			display: none;
 		}
 	}
 </style>

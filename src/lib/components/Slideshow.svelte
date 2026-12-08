@@ -3,19 +3,31 @@
 	import { fade } from 'svelte/transition';
 	import { downloadOriginalImage } from '#lib/gallery.js';
 
-	let { images = [], active = false, onClose = () => {} } = $props();
+	let {
+		images = [],
+		favoriteImages = [],
+		active = false,
+		ambientGlow = true,
+		onClose = () => {},
+		onToggleAmbient = () => {}
+	} = $props();
 
 	let currentIndex = $state(0);
 	let isPlaying = $state(true);
 	let mode = $state('random');
+	let kenBurns = $state(true);
+	let sourceMode = $state('all'); // 'all' | 'favorites'
 	let intervalSec = $state(5);
 	let hudVisible = $state(true);
 	let downloading = $state(false);
 	let slideKey = $state(0);
 
 	let hideTimer;
-
 	const intervals = [3, 5, 8, 12];
+
+	let activeList = $derived(
+		sourceMode === 'favorites' && favoriteImages.length > 0 ? favoriteImages : images
+	);
 
 	function pickNextIndex(fromIndex, length, orderMode) {
 		if (length <= 1) return 0;
@@ -30,14 +42,14 @@
 	}
 
 	function goNext() {
-		if (images.length === 0) return;
-		currentIndex = pickNextIndex(currentIndex, images.length, mode);
+		if (activeList.length === 0) return;
+		currentIndex = pickNextIndex(currentIndex, activeList.length, mode);
 		slideKey += 1;
 	}
 
 	function goPrev() {
-		if (images.length === 0) return;
-		currentIndex = (currentIndex - 1 + images.length) % images.length;
+		if (activeList.length === 0) return;
+		currentIndex = (currentIndex - 1 + activeList.length) % activeList.length;
 		slideKey += 1;
 	}
 
@@ -82,11 +94,11 @@
 	}
 
 	$effect(() => {
-		if (!active || images.length === 0) return;
+		if (!active || activeList.length === 0) return;
 
 		untrack(() => {
 			isPlaying = true;
-			currentIndex = mode === 'random' ? pickNextIndex(-1, images.length, 'random') : 0;
+			currentIndex = mode === 'random' ? pickNextIndex(-1, activeList.length, 'random') : 0;
 			slideKey += 1;
 			revealHud();
 		});
@@ -95,7 +107,7 @@
 	});
 
 	$effect(() => {
-		if (!active || !isPlaying || images.length <= 1) return;
+		if (!active || !isPlaying || activeList.length <= 1) return;
 
 		const timer = setInterval(() => {
 			goNext();
@@ -105,13 +117,20 @@
 	});
 
 	$effect(() => {
-		if (!active || images.length <= 1) return;
-		const preloadIdx = (currentIndex + 1) % images.length;
+		if (!active || activeList.length <= 1) return;
+		const preloadIdx = (currentIndex + 1) % activeList.length;
 		const img = new Image();
-		img.src = images[preloadIdx].full;
+		img.src = activeList[preloadIdx].full;
 	});
 
-	let currentImage = $derived(images[currentIndex] || null);
+	let currentImage = $derived(activeList[currentIndex] || null);
+
+	let ambientStyle = $derived.by(() => {
+		if (!ambientGlow || !currentImage?.colors?.length) return '';
+		const c1 = currentImage.colors[0];
+		const c2 = currentImage.colors[1] || c1;
+		return `background-image: radial-gradient(circle at 25% 42%, ${c1}48 0%, transparent 56%), radial-gradient(circle at 75% 58%, ${c2}40 0%, transparent 56%);`;
+	});
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
@@ -119,6 +138,7 @@
 {#if active && currentImage}
 	<div
 		class="slideshow"
+		style={ambientStyle}
 		role="dialog"
 		aria-modal="true"
 		aria-label="Fullscreen slideshow"
@@ -129,12 +149,15 @@
 		onkeydown={handleKeyDown}
 		transition:fade={{ duration: 180 }}
 	>
-		{#key currentImage.full}
+		{#key `${currentImage.full}-${slideKey}`}
 			<img
 				class="slide-img"
+				class:ken-burns={kenBurns}
+				class:paused={!isPlaying}
+				style={kenBurns ? `animation-duration: ${intervalSec + 1.5}s;` : ''}
 				src={currentImage.full}
 				alt={currentImage.name}
-				transition:fade={{ duration: 320 }}
+				transition:fade={{ duration: 350 }}
 			/>
 		{/key}
 
@@ -146,7 +169,7 @@
 		>
 			<div class="hud-meta">
 				<span class="hud-title" title={currentImage.name}>{currentImage.name}</span>
-				<span class="hud-count">{currentIndex + 1} / {images.length}</span>
+				<span class="hud-count">{currentIndex + 1} / {activeList.length}</span>
 			</div>
 
 			<div class="hud-controls">
@@ -182,6 +205,49 @@
 					{mode === 'random' ? 'Random' : 'In Order'}
 				</button>
 
+				<button
+					type="button"
+					class="hud-btn"
+					class:active={kenBurns}
+					onclick={() => {
+						kenBurns = !kenBurns;
+						revealHud();
+					}}
+					title="Toggle Ken Burns slow pan and zoom"
+				>
+					Motion: {kenBurns ? 'On' : 'Off'}
+				</button>
+
+				<button
+					type="button"
+					class="hud-btn"
+					class:active={ambientGlow}
+					onclick={() => {
+						onToggleAmbient();
+						revealHud();
+					}}
+					title="Toggle dynamic ambient glow"
+				>
+					Glow: {ambientGlow ? 'On' : 'Off'}
+				</button>
+
+				{#if favoriteImages.length > 0}
+					<button
+						type="button"
+						class="hud-btn"
+						class:active={sourceMode === 'favorites'}
+						onclick={() => {
+							sourceMode = sourceMode === 'favorites' ? 'all' : 'favorites';
+							currentIndex = 0;
+							slideKey += 1;
+							revealHud();
+						}}
+						title="Switch between all artworks and your favorites"
+					>
+						{sourceMode === 'favorites' ? `Favs (${favoriteImages.length})` : 'All'}
+					</button>
+				{/if}
+
 				<select
 					class="hud-select"
 					bind:value={intervalSec}
@@ -214,7 +280,7 @@
 			</div>
 		</div>
 
-		{#if isPlaying && images.length > 1}
+		{#if isPlaying && activeList.length > 1}
 			{#key `${slideKey}-${intervalSec}`}
 				<div
 					class="progress-bar"
@@ -248,18 +314,37 @@
 		user-select: none;
 	}
 
+	.slide-img.ken-burns {
+		animation-name: ken-burns-pan;
+		animation-timing-function: ease-in-out;
+		animation-fill-mode: forwards;
+	}
+
+	.slide-img.ken-burns.paused {
+		animation-play-state: paused;
+	}
+
+	@keyframes ken-burns-pan {
+		0% {
+			transform: scale(1) translate3d(0, 0, 0);
+		}
+		100% {
+			transform: scale(1.08) translate3d(-1%, -0.8%, 0);
+		}
+	}
+
 	.hud {
 		position: fixed;
 		left: 50%;
 		bottom: max(18px, env(safe-area-inset-bottom));
 		transform: translate(-50%, 10px);
-		width: min(94vw, 760px);
+		width: min(94vw, 840px);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		padding: 12px 14px;
 		border-radius: 16px;
-		background: rgba(12, 15, 24, 0.8);
+		background: rgba(12, 15, 24, 0.82);
 		backdrop-filter: blur(14px);
 		-webkit-backdrop-filter: blur(14px);
 		border: 1px solid rgba(255, 255, 255, 0.14);
@@ -318,7 +403,7 @@
 		border: 1px solid rgba(255, 255, 255, 0.16);
 		background: rgba(255, 255, 255, 0.08);
 		color: #ffffff;
-		font-size: 0.85rem;
+		font-size: 0.84rem;
 		font-weight: 500;
 		cursor: pointer;
 	}
@@ -337,7 +422,8 @@
 		background: rgba(255, 255, 255, 0.18);
 	}
 
-	.hud-btn.primary {
+	.hud-btn.primary,
+	.hud-btn.active {
 		background: var(--accent);
 		border-color: var(--accent);
 	}
@@ -382,8 +468,8 @@
 		.hud-btn,
 		.hud-select {
 			height: 34px;
-			padding: 0 10px;
-			font-size: 0.8rem;
+			padding: 0 9px;
+			font-size: 0.78rem;
 		}
 	}
 </style>

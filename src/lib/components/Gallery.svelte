@@ -2,16 +2,24 @@
 	import GalleryCard from '#lib/components/GalleryCard.svelte';
 	import Lightbox from '#lib/components/Lightbox.svelte';
 
+	const BATCH_SIZE = 48;
+
 	let {
 		images = [],
+		selectedIndex = $bindable(null),
+		favoriteNames = new Set(),
+		ambientGlow = true,
 		loading = false,
 		errorMessage = '',
 		onLoadSamples = null,
-		onResetFilters = null
+		onResetFilters = null,
+		onToggleFavorite = () => {},
+		onToggleAmbient = () => {}
 	} = $props();
 
 	let innerWidth = $state(1200);
-	let selectedIndex = $state(null);
+	let visibleLimit = $state(BATCH_SIZE);
+	let sentinelEl = $state(null);
 
 	let columnCount = $derived(
 		innerWidth >= 1400
@@ -25,8 +33,11 @@
 						: 1
 	);
 
+	let visibleImages = $derived(images.slice(0, visibleLimit));
+	let hasMore = $derived(visibleLimit < images.length);
+
 	let effectiveColumns = $derived(
-		images.length === 1 ? 1 : Math.min(columnCount, Math.max(2, images.length))
+		visibleImages.length === 1 ? 1 : Math.min(columnCount, Math.max(2, visibleImages.length))
 	);
 
 	// Distribute items into the shortest column to keep newest items near the top.
@@ -34,7 +45,7 @@
 		const cols = Array.from({ length: effectiveColumns }, () => []);
 		const heights = new Array(effectiveColumns).fill(0);
 
-		images.forEach((image, index) => {
+		visibleImages.forEach((image, index) => {
 			let shortest = 0;
 			for (let i = 1; i < effectiveColumns; i++) {
 				if (heights[i] < heights[shortest]) shortest = i;
@@ -45,6 +56,28 @@
 		});
 
 		return cols;
+	});
+
+	$effect(() => {
+		// Reset visible batch size when the filtered image set changes.
+		images;
+		visibleLimit = BATCH_SIZE;
+	});
+
+	$effect(() => {
+		if (!sentinelEl || !hasMore) return;
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					visibleLimit = Math.min(images.length, visibleLimit + BATCH_SIZE);
+				}
+			},
+			{ rootMargin: '400px 0px' }
+		);
+
+		observer.observe(sentinelEl);
+		return () => observer.disconnect();
 	});
 
 	$effect(() => {
@@ -89,7 +122,7 @@
 	{:else}
 		<div
 			class="masonry"
-			class:single={images.length === 1}
+			class:single={visibleImages.length === 1}
 			style={`--cols: ${effectiveColumns};`}
 		>
 			{#each columns as column, colIdx (colIdx)}
@@ -97,16 +130,31 @@
 					{#each column as item (item.image.full)}
 						<GalleryCard
 							image={item.image}
+							isFavorite={favoriteNames.has(item.image.name)}
+							{ambientGlow}
 							onOpen={() => (selectedIndex = item.index)}
+							{onToggleFavorite}
 						/>
 					{/each}
 				</div>
 			{/each}
 		</div>
+
+		{#if hasMore}
+			<div class="load-more-wrap" bind:this={sentinelEl}>
+				<button
+					type="button"
+					class="load-more-btn"
+					onclick={() => (visibleLimit = Math.min(images.length, visibleLimit + BATCH_SIZE))}
+				>
+					Load more ({images.length - visibleLimit} remaining)
+				</button>
+			</div>
+		{/if}
 	{/if}
 </section>
 
-<Lightbox {images} bind:selectedIndex />
+<Lightbox {images} bind:selectedIndex {favoriteNames} {ambientGlow} {onToggleFavorite} {onToggleAmbient} />
 
 <style>
 	.gallery-wrap {
@@ -132,6 +180,30 @@
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+	}
+
+	.load-more-wrap {
+		display: flex;
+		justify-content: center;
+		padding: 24px 0 8px;
+	}
+
+	.load-more-btn {
+		height: 40px;
+		padding: 0 20px;
+		border-radius: 12px;
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-surface);
+		color: var(--text-primary);
+		font-size: 0.88rem;
+		font-weight: 500;
+		cursor: pointer;
+		transition: background-color 0.16s ease, border-color 0.16s ease;
+	}
+
+	.load-more-btn:hover {
+		background: var(--bg-pill-hover);
+		border-color: var(--border-strong);
 	}
 
 	.skeleton-grid {
