@@ -1,66 +1,123 @@
-# Image Gallery with Lightbox and Slideshow
+# AiKart — Digital AI Art Gallery
 
-## Overview
-This project is a responsive **image gallery** built with **Svelte** that features:
-- A **lightbox** for viewing images in a larger format.
-- **Keyboard navigation** (Next/Prev using arrow keys, Close with ESC key).
-- A **slideshow mode** that plays images in fullscreen automatically.
-<!-- - A **hoverable download button** on thumbnails. -->
+A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (Svelte 5)** and deployed statically on **Cloudflare Pages**, backed by a self-hosted 3-tier image pipeline on an **Orange Pi**.
 
 ## Features
-### 1. Image Grid with Thumbnails
-- Displays a collection of images.
-- Click on any thumbnail to open the lightbox.
-<!-- - Each thumbnail has a **download button** that appears on hover. -->
 
-### 2. Lightbox
-- Opens images in a larger view.
-- **Keyboard Controls**:
-  - `←` or `→` to navigate between images.
-  - `Esc` to close the lightbox.
+- **Dark & Light Themes:** Obsidian dark default and clean light mode, persisted in `localStorage`.
+- **Balanced Uncropped Masonry Grid:** Responsive 1–5 column masonry layout displaying full uncropped thumbnails, reserving exact aspect ratios with shimmer placeholders for zero layout shift.
+- **Instant Search, Filtering & Sorting:**
+  - Live search by artwork title/filename (`/` keyboard shortcut to focus).
+  - Orientation filter pills (`All`, `Portrait`, `Landscape`, `Square`).
+  - Sorting (`Newest first`, `Oldest first`, `Name (A–Z)`, `Largest file`).
+- **3-Tier Image Delivery (`thumbnail` / `large` / `original`):**
+  - Grid & thumbnail strip load compressed `thumbnail/*.webp`.
+  - Lightbox & slideshow load full-resolution compressed `large/*.webp` with neighbor preloading.
+  - Download buttons fetch untouched `original/` files via CORS Blob download.
+- **Lightbox Viewer:** Metadata header (dimensions, file size, date, index), zoom toggle (`Z`), keyboard navigation (`←` / `→` / `Esc`), touch swipe, auto-scrolling thumbnail strip, and 1-click original download.
+- **Fullscreen Slideshow:** Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←` / `→`), `Random` vs `In Order` mode, configurable slide interval (`3s` / `5s` / `8s` / `12s`), progress bar, and direct download.
+- **Offline Preview Mode:** Built-in sample gallery via `?demo=1` (or fallback button when the remote host is unreachable).
 
-### 3. Fullscreen Slideshow
-- Clicking the **slideshow button** starts an automatic fullscreen slideshow.
-- Images change every **3 seconds**.
-- Clicking anywhere or pressing `Esc` closes the slideshow.
+---
 
-## Installation
-### 1. Clone the Repository
-```sh
-git clone https://github.com/yourusername/image-gallery.git
-cd image-gallery/sourcecode
+## Project Structure
+
+```text
+AiKart/
+├── src/
+│   ├── app.html                     # HTML shell, fonts, theme bootstrap
+│   ├── app.css                      # Theme variables & global styles
+│   ├── routes/
+│   │   ├── +layout.js               # Static prerender configuration
+│   │   ├── +layout.svelte           # Global stylesheet entry
+│   │   └── +page.svelte             # Main gallery page & reactive state
+│   └── lib/
+│       ├── gallery.js               # Manifest/HTML loader, formatters & download helper
+│       └── components/
+│           ├── IntroCard.svelte     # Hero banner, stats, slideshow & theme controls
+│           ├── SearchBox.svelte     # Search input, orientation pills & sort selector
+│           ├── Gallery.svelte       # Balanced masonry grid & empty/error states
+│           ├── GalleryCard.svelte   # Uncropped artwork card, shimmer & hover download
+│           ├── Lightbox.svelte      # Fullscreen image viewer with zoom & thumbnail strip
+│           └── Slideshow.svelte     # Fullscreen slideshow with auto-hiding HUD
+├── static/                          # Static assets (header.gif, favicon.png, icons, error.jpg)
+├── package.json
+└── vite.config.js                   # SvelteKit + @sveltejs/adapter-static config
 ```
 
-### 2. Install Dependencies
+---
+
+## Local Development
+
+**Requirements:** Node.js `>= 22.17`
+
 ```sh
 npm install
-```
-
-### 3. Run the Development Server
-```sh
 npm run dev
 ```
 
-### 4. Build Project
+- Open `http://localhost:5173/` to load from the configured image host.
+- Open `http://localhost:5173/?demo=1` to test the UI offline with bundled sample assets.
+
+### Build & Preview Production Output
+
 ```sh
 npm run build
+npm run preview
 ```
-Project available under `sourcecode/public`
 
-## Usage
-- Replace the `hosturl` in `sourcecode/gallery.svelte` with your image hosting url
-- Start the dev server and open the browser to view the gallery.
+Static output is generated in `build/`.
 
-## Future Enhancements
-- Add a **pause/play** button in slideshow mode.
-- Implement lazy loading for better performance.
-- Allow users to select images for a custom slideshow.
-- Add a hovering download button to each image
+---
+
+## Image Provider Configuration
+
+By default, [src/lib/gallery.js](src/lib/gallery.js) fetches `https://images.karmukil.in/images.json` (falling back to HTML directory listing parsing if `images.json` returns `404`).
+
+To override the image host during development or builds, set `VITE_IMAGE_HOST` in a `.env` file or environment variables:
+
+```env
+VITE_IMAGE_HOST=https://images.karmukil.in/
+```
+
+### Expected `images.json` Entry Schema
+
+```json
+[
+  {
+    "name": "artwork_title",
+    "thumb": "thumbnail/artwork_title.png.webp",
+    "large": "large/artwork_title.png.webp",
+    "original": "original/artwork_title.png",
+    "width": 1440,
+    "height": 2560,
+    "size": 2249069,
+    "date": 1739382180575
+  }
+]
+```
+
+*(Served with CORS enabled, e.g. `simple-http-server --cors`, so browsers can fetch `images.json` and download original files cleanly.)*
+
+---
+
+## Cloudflare Pages Deployment
+
+- **Build system version:** `Version 3` (Node `22+`)
+- **Build command:** `npm run build`
+- **Build output directory:** `build`
+- **Optional environment variable:** `VITE_IMAGE_HOST`
+
+---
+
+## Future Ideas
+
+- Shareable deep-links (`?art=<slug>`) that open directly in the Lightbox
+- Extracting embedded AI generation metadata (prompt, model, seed) into `images.json`
+- Dominant color extraction for ambient Lightbox glow and color-swatch filtering
+- Ken Burns motion in Slideshow & favorites collection (`localStorage`)
+- Interactive 3D tilt / holographic card effects
 
 ## License
-This project is open-source and available under the **MIT License**.
 
-## References
-- https://www.geeksforgeeks.org/how-to-add-a-button-to-an-image-using-css/
-- https://github.com/BerkinAKKAYA/svelte-image-gallery
-
+This project is open-source and available under the **MIT License**. See [LICENSE](LICENSE).

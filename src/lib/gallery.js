@@ -14,6 +14,89 @@ export function normalizeBaseUrl(url) {
 }
 
 /**
+ * Format byte count into a human-readable label.
+ * @param {number} bytes
+ * @returns {string}
+ */
+export function formatBytes(bytes) {
+	if (!bytes || bytes <= 0) return '';
+	const units = ['B', 'KB', 'MB', 'GB'];
+	let idx = 0;
+	let value = bytes;
+	while (value >= 1024 && idx < units.length - 1) {
+		value /= 1024;
+		idx += 1;
+	}
+	return `${value >= 10 || idx === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[idx]}`;
+}
+
+/**
+ * Format a timestamp in milliseconds as a concise date string.
+ * @param {number} timestamp
+ * @returns {string}
+ */
+export function formatDate(timestamp) {
+	if (!timestamp || timestamp <= 0) return '';
+	try {
+		return new Intl.DateTimeFormat(undefined, {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		}).format(new Date(timestamp));
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * Determine image orientation from pixel dimensions.
+ * @param {number} width
+ * @param {number} height
+ * @returns {'portrait' | 'landscape' | 'square' | 'unknown'}
+ */
+export function getOrientation(width, height) {
+	if (!width || !height) return 'unknown';
+	const ratio = width / height;
+	if (ratio > 1.05) return 'landscape';
+	if (ratio < 0.95) return 'portrait';
+	return 'square';
+}
+
+/**
+ * Trigger a browser download for the original artwork file via CORS Blob fetch,
+ * falling back to opening the URL in a new tab if cross-origin Blob fetch fails.
+ * @param {{ name: string, original?: string, full: string }} image
+ */
+export async function downloadOriginalImage(image) {
+	const url = image.original || image.full;
+	if (!url) return;
+
+	const rawSegment = url.split('?')[0].split('/').pop() || `${image.name}.png`;
+	let filename = rawSegment;
+	try {
+		filename = decodeURIComponent(rawSegment);
+	} catch {
+		// Keep raw segment when URI decoding fails.
+	}
+
+	try {
+		const response = await fetch(url);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const blob = await response.blob();
+		const objectUrl = URL.createObjectURL(blob);
+		const link = document.createElement('a');
+		link.href = objectUrl;
+		link.download = filename;
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+	} catch {
+		window.open(url, '_blank', 'noopener,noreferrer');
+	}
+}
+
+/**
  * Extract a sortable timestamp from text near a directory listing link.
  * @param {string} text
  * @returns {number}
@@ -60,7 +143,6 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 		const encodedName = segments.at(-1);
 		if (!encodedName || seen.has(encodedName)) continue;
 
-		// Skip generated subfolder links if a server lists them flatly.
 		const parentDir = segments.at(-2);
 		if (segments.length >= 2 && (parentDir === 'th' || parentDir === 'thumbnail' || parentDir === 'large')) {
 			continue;
@@ -187,8 +269,35 @@ export async function fetchGalleryImages(hostUrl = DEFAULT_HOST_URL) {
  */
 export function getSampleImages() {
 	return [
-		{ name: 'Header Animation (Sample)', thumb: '/header.gif', full: '/header.gif', original: '/header.gif', width: 0, height: 0, size: 0, date: 3 },
-		{ name: 'Fallback Artwork (Sample)', thumb: '/error.jpg', full: '/error.jpg', original: '/error.jpg', width: 0, height: 0, size: 0, date: 2 },
-		{ name: 'Favicon Icon (Sample)', thumb: '/favicon.png', full: '/favicon.png', original: '/favicon.png', width: 0, height: 0, size: 0, date: 1 }
+		{
+			name: 'Celestial Banner (Landscape Sample)',
+			thumb: '/header.gif',
+			full: '/header.gif',
+			original: '/header.gif',
+			width: 1200,
+			height: 675,
+			size: 497215,
+			date: 1765190400000
+		},
+		{
+			name: 'Error Horizon (Landscape Sample)',
+			thumb: '/error.jpg',
+			full: '/error.jpg',
+			original: '/error.jpg',
+			width: 1280,
+			height: 720,
+			size: 96619,
+			date: 1765104000000
+		},
+		{
+			name: 'AiKart Emblem (Square Sample)',
+			thumb: '/favicon.png',
+			full: '/favicon.png',
+			original: '/favicon.png',
+			width: 512,
+			height: 512,
+			size: 10443,
+			date: 1765017600000
+		}
 	];
 }

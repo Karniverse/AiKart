@@ -1,336 +1,237 @@
 <script>
-	import { fade } from 'svelte/transition';
+	import GalleryCard from '#lib/components/GalleryCard.svelte';
+	import Lightbox from '#lib/components/Lightbox.svelte';
 
 	let {
 		images = [],
 		loading = false,
 		errorMessage = '',
-		onLoadSamples = null
+		onLoadSamples = null,
+		onResetFilters = null
 	} = $props();
 
+	let innerWidth = $state(1200);
 	let selectedIndex = $state(null);
-	let startX = 0;
 
-	let selectedImage = $derived(
-		selectedIndex !== null && images[selectedIndex] ? images[selectedIndex] : null
+	let columnCount = $derived(
+		innerWidth >= 1400
+			? 5
+			: innerWidth >= 1100
+				? 4
+				: innerWidth >= 768
+					? 3
+					: innerWidth >= 380
+						? 2
+						: 1
 	);
 
-	function openLightbox(index) {
-		selectedIndex = index;
-	}
+	let effectiveColumns = $derived(
+		images.length === 1 ? 1 : Math.min(columnCount, Math.max(2, images.length))
+	);
 
-	function closeLightbox(event) {
-		if (!event || event.target === event.currentTarget) {
-			selectedIndex = null;
-		}
-	}
+	// Distribute items into the shortest column to keep newest items near the top.
+	let columns = $derived.by(() => {
+		const cols = Array.from({ length: effectiveColumns }, () => []);
+		const heights = new Array(effectiveColumns).fill(0);
 
-	function nextImage(event) {
-		if (event) event.stopPropagation();
-		if (selectedIndex !== null && selectedIndex < images.length - 1) {
-			selectedIndex += 1;
-		}
-	}
+		images.forEach((image, index) => {
+			let shortest = 0;
+			for (let i = 1; i < effectiveColumns; i++) {
+				if (heights[i] < heights[shortest]) shortest = i;
+			}
+			cols[shortest].push({ image, index });
+			const ratio = image.width > 0 && image.height > 0 ? image.height / image.width : 1.15;
+			heights[shortest] += ratio + 0.08;
+		});
 
-	function prevImage(event) {
-		if (event) event.stopPropagation();
-		if (selectedIndex !== null && selectedIndex > 0) {
-			selectedIndex -= 1;
-		}
-	}
-
-	function selectImage(event, index) {
-		event.stopPropagation();
-		selectedIndex = index;
-	}
-
-	function handleTouchStart(event) {
-		startX = event.touches[0].clientX;
-	}
-
-	function handleTouchEnd(event) {
-		const endX = event.changedTouches[0].clientX;
-		if (startX - endX > 50) {
-			nextImage();
-		} else if (endX - startX > 50) {
-			prevImage();
-		}
-	}
-
-	function handleKeyDown(event) {
-		if (selectedIndex === null) return;
-		if (event.key === 'ArrowRight') {
-			event.stopPropagation();
-			nextImage();
-		} else if (event.key === 'ArrowLeft') {
-			event.stopPropagation();
-			prevImage();
-		} else if (event.key === 'Escape') {
-			event.stopPropagation();
-			selectedIndex = null;
-		}
-	}
+		return cols;
+	});
 
 	$effect(() => {
-		// Reset lightbox selection if the filtered list shrinks below the active index.
 		if (selectedIndex !== null && selectedIndex >= images.length) {
 			selectedIndex = null;
 		}
 	});
 </script>
 
-<svelte:window onkeydown={handleKeyDown} />
+<svelte:window bind:innerWidth />
 
-{#if loading}
-	<p class="status">Loading gallery images...</p>
-{:else if errorMessage}
-	<div class="status-box">
-		<p class="status error">{errorMessage}</p>
-		{#if onLoadSamples}
-			<button type="button" class="sample-btn" onclick={onLoadSamples}>
-				Load Local Sample Images
-			</button>
-		{/if}
-		<div class="fallback-preview">
-			<img src="/error.jpg" alt="Unable to load remote gallery" />
-		</div>
-	</div>
-{:else if images.length === 0}
-	<p class="status">No matching images found.</p>
-{:else}
-	<div class="gallery">
-		{#each images as image, index (image.full)}
-			<button
-				type="button"
-				class="thumb-btn"
-				onclick={() => openLightbox(index)}
-				aria-label={`View ${image.name}`}
-			>
-				<img src={image.thumb} alt={image.name} loading="lazy" />
-			</button>
-		{/each}
-	</div>
-{/if}
-
-{#if selectedImage}
-	<div
-		class="lightbox"
-		role="dialog"
-		aria-modal="true"
-		aria-label="Image viewer"
-		tabindex="-1"
-		onclick={closeLightbox}
-		onkeydown={handleKeyDown}
-		transition:fade={{ duration: 150 }}
-		ontouchstart={handleTouchStart}
-		ontouchend={handleTouchEnd}
-	>
-		<button
-			type="button"
-			class="nav-btn prev"
-			onclick={prevImage}
-			disabled={selectedIndex === 0}
-			aria-label="Previous image"
-		>
-			&#10094;
-		</button>
-
-		<img class="lightbox-main" src={selectedImage.full} alt={selectedImage.name} />
-
-		<button
-			type="button"
-			class="nav-btn next"
-			onclick={nextImage}
-			disabled={selectedIndex === images.length - 1}
-			aria-label="Next image"
-		>
-			&#10095;
-		</button>
-
-		<div class="thumbnails">
-			{#each images as thumb, index (thumb.full)}
-				<button
-					type="button"
-					class="strip-btn"
-					class:active={index === selectedIndex}
-					onclick={(event) => selectImage(event, index)}
-					aria-label={`Select ${thumb.name}`}
-				>
-					<img src={thumb.thumb} alt={thumb.name} />
-				</button>
+<section class="gallery-wrap" aria-label="Artwork gallery">
+	{#if loading}
+		<div class="skeleton-grid" style={`--cols: ${columnCount};`} aria-label="Loading gallery">
+			{#each Array.from({ length: columnCount * 2 }) as _, idx (idx)}
+				<div class="skeleton-card" style={`aspect-ratio: ${idx % 2 === 0 ? '3 / 4' : '4 / 3'};`}></div>
 			{/each}
 		</div>
-	</div>
-{/if}
+	{:else if errorMessage}
+		<div class="state-card error">
+			<img class="error-thumb" src="/error.jpg" alt="Unable to load remote gallery" />
+			<div class="state-copy">
+				<h2>Image host unavailable</h2>
+				<p>{errorMessage}</p>
+				{#if onLoadSamples}
+					<button type="button" class="action-btn" onclick={onLoadSamples}>
+						Load Local Sample Images
+					</button>
+				{/if}
+			</div>
+		</div>
+	{:else if images.length === 0}
+		<div class="state-card">
+			<h2>No matching artworks</h2>
+			<p>Try clearing your search or switching orientation filters.</p>
+			{#if onResetFilters}
+				<button type="button" class="action-btn" onclick={onResetFilters}>
+					Reset Filters
+				</button>
+			{/if}
+		</div>
+	{:else}
+		<div
+			class="masonry"
+			class:single={images.length === 1}
+			style={`--cols: ${effectiveColumns};`}
+		>
+			{#each columns as column, colIdx (colIdx)}
+				<div class="masonry-col">
+					{#each column as item (item.image.full)}
+						<GalleryCard
+							image={item.image}
+							onOpen={() => (selectedIndex = item.index)}
+						/>
+					{/each}
+				</div>
+			{/each}
+		</div>
+	{/if}
+</section>
+
+<Lightbox {images} bind:selectedIndex />
 
 <style>
-	.status-box {
+	.gallery-wrap {
+		max-width: 1480px;
+		margin: 0 auto;
+		padding: 0 16px 48px;
+	}
+
+	.masonry {
+		display: grid;
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+		gap: 14px;
+		align-items: start;
+	}
+
+	.masonry.single {
+		max-width: 440px;
+		margin: 0 auto;
+	}
+
+	.masonry-col {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 12px;
-		padding: 16px;
-		text-align: center;
+		gap: 14px;
+		min-width: 0;
 	}
 
-	.status {
-		text-align: center;
-		font-family: 'Lucida Sans', Geneva, Verdana, sans-serif;
-		padding: 24px 16px;
-		margin: 0;
+	.skeleton-grid {
+		display: grid;
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+		gap: 14px;
 	}
 
-	.status.error {
-		padding: 0;
-		color: #9b1c1c;
-	}
-
-	.sample-btn {
-		padding: 8px 16px;
-		border: 1px solid #333;
-		border-radius: 6px;
-		background: #fff;
-		cursor: pointer;
-		font-size: 0.95rem;
-	}
-
-	.sample-btn:hover {
-		background: #f3f3f3;
-	}
-
-	.fallback-preview img {
-		max-width: 360px;
+	.skeleton-card {
 		width: 100%;
-		border-radius: 8px;
+		border-radius: 14px;
+		background: linear-gradient(
+			90deg,
+			var(--bg-skeleton) 0%,
+			var(--bg-skeleton-highlight) 50%,
+			var(--bg-skeleton) 100%
+		);
+		background-size: 200% 100%;
+		animation: shimmer 1.4s infinite linear;
+		border: 1px solid var(--border-subtle);
 	}
 
-	.gallery {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 8px;
-		padding: 0 12px 24px;
-	}
-
-	.thumb-btn {
-		flex-grow: 1;
-		max-width: calc(20% - 10px);
-		padding: 0;
-		border: none;
-		background: transparent;
-		cursor: pointer;
-		border-radius: 8px;
-		overflow: hidden;
-		transition: transform 0.2s ease-in-out;
-	}
-
-	.thumb-btn:hover {
-		transform: scale(1.06);
-		z-index: 2;
-	}
-
-	.thumb-btn img {
-		display: block;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-
-	.lightbox {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.85);
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		flex-direction: column;
-		z-index: 1000;
-	}
-
-	.lightbox-main {
-		max-width: 90%;
-		max-height: 78vh;
-		border-radius: 10px;
-		box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
-		object-fit: contain;
-	}
-
-	.thumbnails {
-		display: flex;
-		justify-content: center;
-		margin-top: 12px;
-		overflow-x: auto;
-		max-width: 90%;
-		padding-bottom: 10px;
-		gap: 6px;
-	}
-
-	.thumbnails::-webkit-scrollbar {
-		height: 8px;
-	}
-
-	.thumbnails::-webkit-scrollbar-thumb {
-		background: rgba(255, 255, 255, 0.5);
-		border-radius: 4px;
-	}
-
-	.strip-btn {
-		padding: 0;
-		border: 2px solid transparent;
-		background: transparent;
-		cursor: pointer;
-		flex-shrink: 0;
-		transition: transform 0.2s, border-color 0.2s;
-	}
-
-	.strip-btn.active,
-	.strip-btn:hover {
-		transform: scale(1.08);
-		border-color: white;
-	}
-
-	.strip-btn img {
-		display: block;
-		width: 44px;
-		height: 60px;
-		object-fit: cover;
-	}
-
-	.nav-btn {
-		position: absolute;
-		top: 50%;
-		transform: translateY(-50%);
-		background: rgba(255, 255, 255, 0.3);
-		color: #fff;
-		border: none;
-		font-size: 30px;
-		padding: 10px 14px;
-		cursor: pointer;
-		border-radius: 6px;
-	}
-
-	.nav-btn:disabled {
-		opacity: 0.25;
-		cursor: default;
-	}
-
-	.prev {
-		left: 20px;
-	}
-
-	.next {
-		right: 20px;
-	}
-
-	@media (max-width: 1024px) {
-		.thumb-btn {
-			max-width: calc(33.333% - 10px);
+	@keyframes shimmer {
+		0% {
+			background-position: 200% 0;
+		}
+		100% {
+			background-position: -200% 0;
 		}
 	}
 
-	@media (max-width: 768px) {
-		.thumb-btn {
-			max-width: calc(50% - 10px);
+	.state-card {
+		max-width: 520px;
+		margin: 24px auto;
+		padding: 24px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		gap: 14px;
+		border-radius: 18px;
+		background: var(--bg-surface);
+		border: 1px solid var(--border-subtle);
+		box-shadow: var(--shadow-card);
+	}
+
+	.state-card.error {
+		border-color: var(--error-border);
+	}
+
+	.state-copy h2 {
+		margin: 0 0 6px;
+		font-family: 'Space Grotesk', sans-serif;
+		font-size: 1.2rem;
+	}
+
+	.state-copy p {
+		margin: 0;
+		color: var(--text-secondary);
+		font-size: 0.92rem;
+		word-break: break-word;
+	}
+
+	.state-card.error .state-copy p {
+		color: var(--error-text);
+	}
+
+	.error-thumb {
+		width: 100%;
+		max-width: 300px;
+		border-radius: 12px;
+	}
+
+	.action-btn {
+		margin-top: 14px;
+		height: 40px;
+		padding: 0 18px;
+		border-radius: 10px;
+		border: none;
+		background: var(--accent);
+		color: var(--accent-contrast);
+		font-weight: 500;
+		cursor: pointer;
+		transition: background-color 0.16s ease, transform 0.16s ease;
+	}
+
+	.action-btn:hover {
+		background: var(--accent-strong);
+		transform: translateY(-1px);
+	}
+
+	@media (max-width: 640px) {
+		.gallery-wrap {
+			padding: 0 10px 36px;
+		}
+
+		.masonry,
+		.masonry-col,
+		.skeleton-grid {
+			gap: 10px;
 		}
 	}
 </style>
