@@ -35,25 +35,74 @@
 		vy: (Math.random() - 0.5) * 2.3
 	}));
 
-	const vortexParticles = Array.from({ length: 130 }, (_, i) => ({
-		x: Math.random() * 1200,
-		y: Math.random() * 120,
-		vx: (Math.random() - 0.5) * 1.4,
-		vy: (Math.random() - 0.5) * 1.4,
-		hue: (i * 11) % 360,
-		size: 1.8 + (i % 3) * 0.9
+	const vortexCount = 75 + Math.floor(Math.random() * 55);
+	const vortexParticles = Array.from({ length: vortexCount }, (_, i) => ({
+		x: Math.random() * 1800,
+		y: Math.random() * 160,
+		vx: (Math.random() - 0.5) * 0.45,
+		vy: (Math.random() - 0.5) * 0.45,
+		hue: (i * 13) % 360,
+		size: 1.4 + Math.random() * 2.5,
+		alpha: 0.45 + Math.random() * 0.55,
+		orbitR: 65 + Math.random() * 380
 	}));
 
-	const fireflies = Array.from({ length: 56 }, (_, i) => ({
+	const fireflies = Array.from({ length: 48 }, (_, i) => ({
 		x: Math.random() * 1200,
-		y: Math.random() * 120,
-		vx: (Math.random() - 0.5) * 1.9,
-		vy: (Math.random() - 0.5) * 1.9,
+		y: Math.random() * 140,
+		vx: (Math.random() - 0.5) * 0.9,
+		vy: (Math.random() - 0.5) * 0.9,
 		hue: i % 2 ? 158 : 268,
-		phase: Math.random() * Math.PI * 2
+		phase: Math.random() * Math.PI * 2,
+		keepAway: 52 + (i % 5) * 16
 	}));
 
 	const kaleidoPts = [];
+	let orbitalTilt = 0;
+
+	function pushKaleidoStreams(simT, life) {
+		const streams = [
+			{
+				r1: 0.14 + 0.34 * (0.5 + 0.5 * Math.sin((simT - 0.04) * 0.65)),
+				a1: (simT - 0.04) * 0.85 + Math.sin((simT - 0.04) * 0.41) * 0.9,
+				r2: 0.14 + 0.34 * (0.5 + 0.5 * Math.sin(simT * 0.65)),
+				a2: simT * 0.85 + Math.sin(simT * 0.41) * 0.9,
+				hueOffset: 0
+			},
+			{
+				r1: 0.42 + 0.34 * (0.5 + 0.5 * Math.cos((simT - 0.04) * 0.48)),
+				a1: -(simT - 0.04) * 0.62 + Math.cos((simT - 0.04) * 0.47) * 1.1,
+				r2: 0.42 + 0.34 * (0.5 + 0.5 * Math.cos(simT * 0.48)),
+				a2: -simT * 0.62 + Math.cos(simT * 0.47) * 1.1,
+				hueOffset: 120
+			},
+			{
+				r1: 0.68 + 0.34 * (0.5 + 0.5 * Math.sin((simT - 0.04) * 0.37 + 1.4)),
+				a1: (simT - 0.04) * 0.44 + Math.cos((simT - 0.04) * 0.31) * 0.85,
+				r2: 0.68 + 0.34 * (0.5 + 0.5 * Math.sin(simT * 0.37 + 1.4)),
+				a2: simT * 0.44 + Math.cos(simT * 0.31) * 0.85,
+				hueOffset: 240
+			}
+		];
+
+		for (const s of streams) {
+			kaleidoPts.push({
+				ux1: Math.cos(s.a1) * s.r1,
+				uy1: Math.sin(s.a1) * s.r1,
+				ux2: Math.cos(s.a2) * s.r2,
+				uy2: Math.sin(s.a2) * s.r2,
+				hue: (simT * 42 + s.hueOffset) % 360,
+				life
+			});
+		}
+	}
+
+	function seedKaleido() {
+		for (let step = 0; step < 38; step++) {
+			const simT = time + step * 0.045;
+			pushKaleidoStreams(simT, 0.25 + (step / 38) * 0.75);
+		}
+	}
 
 	function pickInitialMode() {
 		let last = '';
@@ -73,6 +122,9 @@
 		const next = MODES[(idx + 1) % MODES.length];
 		activeMode = next.id;
 		kaleidoPts.length = 0;
+		if (next.id === 'kaleido') {
+			seedKaleido();
+		}
 		if (canvasEl) {
 			const ctx = canvasEl.getContext('2d');
 			ctx?.clearRect(0, 0, canvasEl.width, canvasEl.height);
@@ -97,24 +149,27 @@
 		} else if (activeMode === 'vortex') {
 			for (const p of vortexParticles) {
 				const a = Math.atan2(p.y - cy, p.x - cx);
-				const spd = 6 + Math.random() * 6;
+				const spd = 1.4 + Math.random() * 1.4;
 				p.vx = Math.cos(a) * spd;
 				p.vy = Math.sin(a) * spd;
 			}
 		} else if (activeMode === 'fireflies') {
 			for (const f of fireflies) {
 				const a = Math.atan2(f.y - cy, f.x - cx);
-				f.vx += Math.cos(a) * 6;
-				f.vy += Math.sin(a) * 6;
+				f.vx += Math.cos(a) * 2.5;
+				f.vy += Math.sin(a) * 2.5;
 			}
 		} else if (activeMode === 'kaleido') {
+			const radius = Math.max(w * 0.52, h * 1.4);
+			const ux = (cx - w / 2) / radius;
+			const uy = (cy - h / 2) / radius;
 			for (let i = 0; i < 12; i++) {
 				const a = (i / 12) * Math.PI * 2;
 				kaleidoPts.push({
-					x1: cx,
-					y1: cy,
-					x2: cx + Math.cos(a) * 70,
-					y2: cy + Math.sin(a) * 45,
+					ux1: ux,
+					uy1: uy,
+					ux2: ux + Math.cos(a) * 0.22,
+					uy2: uy + Math.sin(a) * 0.22,
 					hue: (i * 30 + time * 60) % 360,
 					life: 1
 				});
@@ -132,11 +187,14 @@
 		pointer.inside = true;
 
 		if (activeMode === 'kaleido') {
+			const w = rect.width || 1000;
+			const h = rect.height || 110;
+			const radius = Math.max(w * 0.52, h * 1.4);
 			kaleidoPts.push({
-				x1: pointer.px,
-				y1: pointer.py,
-				x2: pointer.x,
-				y2: pointer.y,
+				ux1: (pointer.px - w / 2) / radius,
+				uy1: (pointer.py - h / 2) / radius,
+				ux2: (pointer.x - w / 2) / radius,
+				uy2: (pointer.y - h / 2) / radius,
 				hue: (time * 65) % 360,
 				life: 1
 			});
@@ -149,6 +207,9 @@
 
 	onMount(() => {
 		pickInitialMode();
+		if (activeMode === 'kaleido') {
+			seedKaleido();
+		}
 
 		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		let rafId = 0;
@@ -205,107 +266,140 @@
 					ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 					if (activeMode === 'vortex') {
-						ctx.fillStyle = 'rgba(7, 8, 17, 0.24)';
+						ctx.fillStyle = 'rgba(7, 8, 17, 0.2)';
 						ctx.fillRect(0, 0, w, h);
-						const cx = pointer.inside ? pointer.x : w / 2 + Math.cos(time * 0.8) * (w * 0.2);
-						const cy = pointer.inside ? pointer.y : h / 2 + Math.sin(time * 1.1) * (h * 0.22);
+						const cx = pointer.inside ? pointer.x : w / 2 + Math.cos(time * 0.16) * (w * 0.28);
+						const cy = pointer.inside ? pointer.y : h / 2 + Math.sin(time * 0.22) * (h * 0.22);
 						for (const p of vortexParticles) {
 							const dx = cx - p.x;
 							const dy = cy - p.y;
-							const dist = Math.max(18, Math.hypot(dx, dy));
-							const pull = pointer.inside ? 0.48 : 0.24;
-							p.vx += (dx / dist) * pull - (dy / dist) * 0.34;
-							p.vy += (dy / dist) * pull + (dx / dist) * 0.34;
-							p.vx *= 0.96;
-							p.vy *= 0.96;
+							const dist = Math.max(16, Math.hypot(dx, dy));
+							const nx = dx / dist;
+							const ny = dy / dist;
+
+							// Wide, calm galaxy band across the full hero card
+							const radial = dist < p.orbitR ? -(p.orbitR - dist) * 0.0022 : (dist - p.orbitR) * 0.00065;
+							const swirl = pointer.inside ? 0.042 : 0.024;
+
+							p.vx += nx * radial - ny * swirl;
+							p.vy += ny * radial + nx * swirl;
+							p.vx *= 0.97;
+							p.vy *= 0.97;
+							const spd = Math.hypot(p.vx, p.vy);
+							if (spd > 1.15) {
+								p.vx = (p.vx / spd) * 1.15;
+								p.vy = (p.vy / spd) * 1.15;
+							}
 							p.x += p.vx;
 							p.y += p.vy;
 							if (p.x < 0) p.x = w;
 							if (p.x > w) p.x = 0;
 							if (p.y < 0) p.y = h;
 							if (p.y > h) p.y = 0;
-							ctx.fillStyle = `hsl(${p.hue}, 95%, 65%)`;
+							ctx.fillStyle = `hsla(${p.hue}, 92%, 66%, ${p.alpha})`;
 							ctx.beginPath();
 							ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
 							ctx.fill();
 						}
 					} else if (activeMode === 'fireflies') {
-						ctx.fillStyle = 'rgba(6, 7, 15, 0.24)';
+						ctx.fillStyle = 'rgba(6, 7, 15, 0.2)';
 						ctx.fillRect(0, 0, w, h);
 						for (const f of fireflies) {
-							f.vx += Math.cos(time + f.phase) * 0.06;
-							f.vy += Math.sin(time * 1.3 + f.phase) * 0.06;
+							f.vx += Math.cos(time * 0.45 + f.phase) * 0.022;
+							f.vy += Math.sin(time * 0.55 + f.phase) * 0.022;
 							if (pointer.inside) {
 								const dx = pointer.x - f.x;
 								const dy = pointer.y - f.y;
-								const d = Math.max(24, Math.hypot(dx, dy));
-								if (d < 150) {
-									f.vx += (dx / d) * 0.15;
-									f.vy += (dy / d) * 0.15;
+								const d = Math.max(14, Math.hypot(dx, dy));
+								if (d < f.keepAway) {
+									// Gentle comfort bubble so fireflies never stack into a tight dot on the pointer.
+									f.vx -= (dx / d) * 0.08;
+									f.vy -= (dy / d) * 0.08;
+								} else if (d < 175) {
+									f.vx += (dx / d) * 0.025 - (dy / d) * 0.03;
+									f.vy += (dy / d) * 0.025 + (dx / d) * 0.03;
 								}
 							}
 							f.vx *= 0.97;
 							f.vy *= 0.97;
+							const spd = Math.hypot(f.vx, f.vy);
+							if (spd > 1.55) {
+								f.vx = (f.vx / spd) * 1.55;
+								f.vy = (f.vy / spd) * 1.55;
+							}
 							f.x += f.vx;
 							f.y += f.vy;
 							if (f.x < 0) f.x = w;
 							if (f.x > w) f.x = 0;
 							if (f.y < 0) f.y = h;
 							if (f.y > h) f.y = 0;
-							const glow = 0.55 + 0.45 * Math.sin(time * 2.5 + f.phase);
+							const glow = 0.5 + 0.45 * Math.sin(time * 1.5 + f.phase);
 							ctx.fillStyle = `hsla(${f.hue}, 95%, 65%, ${glow})`;
 							ctx.shadowColor = `hsl(${f.hue}, 95%, 60%)`;
 							ctx.shadowBlur = 12;
 							ctx.beginPath();
-							ctx.arc(f.x, f.y, 2.7, 0, Math.PI * 2);
+							ctx.arc(f.x, f.y, 2.6, 0, Math.PI * 2);
 							ctx.fill();
 						}
 						ctx.shadowBlur = 0;
 					} else if (activeMode === 'kaleido') {
-						ctx.fillStyle = 'rgba(6, 7, 15, 0.12)';
+						ctx.fillStyle = 'rgba(6, 7, 15, 0.11)';
 						ctx.fillRect(0, 0, w, h);
-						if (!pointer.inside) {
-							const r = Math.min(w, h) * 0.36 + Math.sin(time * 2) * 16;
-							const x2 = w / 2 + Math.cos(time * 2.3) * r * 1.4;
-							const y2 = h / 2 + Math.sin(time * 1.7) * r * 0.8;
-							const x1 = w / 2 + Math.cos((time - 0.05) * 2.3) * r * 1.4;
-							const y1 = h / 2 + Math.sin((time - 0.05) * 1.7) * r * 0.8;
-							kaleidoPts.push({ x1, y1, x2, y2, hue: (time * 70) % 360, life: 1 });
+
+						pushKaleidoStreams(time, 1);
+						if (kaleidoPts.length > 220) {
+							kaleidoPts.splice(0, kaleidoPts.length - 220);
 						}
-						const slices = 8;
+
+						// True 1:1 circular kaleidoscope spanning full width and naturally overflowing top/bottom bounds
+						const folds = 6;
+						const radius = Math.max(w * 0.52, h * 1.4);
 						ctx.save();
 						ctx.translate(w / 2, h / 2);
 						for (let i = kaleidoPts.length - 1; i >= 0; i--) {
 							const p = kaleidoPts[i];
-							p.life -= 0.018;
+							p.life -= 0.009;
 							if (p.life <= 0) {
 								kaleidoPts.splice(i, 1);
 								continue;
 							}
-							ctx.strokeStyle = `hsla(${p.hue}, 95%, 65%, ${p.life})`;
-							ctx.lineWidth = 2.2;
-							for (let s = 0; s < slices; s++) {
-								ctx.save();
-								ctx.rotate((s * Math.PI * 2) / slices + time * 0.25);
-								ctx.beginPath();
-								ctx.moveTo(p.x1 - w / 2, p.y1 - h / 2);
-								ctx.lineTo(p.x2 - w / 2, p.y2 - h / 2);
-								ctx.stroke();
-								ctx.restore();
+							ctx.strokeStyle = `hsla(${p.hue}, 95%, 65%, ${p.life * 0.72})`;
+							ctx.lineWidth = 2;
+
+							for (let f = 0; f < folds; f++) {
+								const rot = (f * Math.PI * 2) / folds + time * 0.1;
+								const cosR = Math.cos(rot);
+								const sinR = Math.sin(rot);
+
+								for (const mirror of [1, -1]) {
+									const y1m = p.uy1 * mirror;
+									const y2m = p.uy2 * mirror;
+									const x1 = (p.ux1 * cosR - y1m * sinR) * radius;
+									const y1 = (p.ux1 * sinR + y1m * cosR) * radius;
+									const x2 = (p.ux2 * cosR - y2m * sinR) * radius;
+									const y2 = (p.ux2 * sinR + y2m * cosR) * radius;
+									ctx.beginPath();
+									ctx.moveTo(x1, y1);
+									ctx.lineTo(x2, y2);
+									ctx.stroke();
+								}
 							}
 						}
 						ctx.restore();
 					} else if (activeMode === 'orbitals') {
-						ctx.fillStyle = 'rgba(6, 7, 15, 0.28)';
+						ctx.fillStyle = 'rgba(6, 7, 15, 0.25)';
 						ctx.fillRect(0, 0, w, h);
-						const tilt = pointer.inside ? (pointer.y / h - 0.5) * 0.8 : Math.sin(time * 0.7) * 0.25;
-						const speed = 1 + boost * 3.5;
+						const targetTilt = pointer.inside
+							? (pointer.y / h - 0.5) * 0.65
+							: Math.sin(time * 0.35) * 0.22;
+						orbitalTilt += (targetTilt - orbitalTilt) * 0.08;
+						const speed = 1 + boost * 1.8;
 						const scaleX = Math.max(0.85, w / 540);
 						const scaleY = Math.max(0.8, h / 120);
 						const rings = [
-							{ rx: 165 * scaleX, ry: 34 * scaleY, rot: -0.25 + tilt, color: '#38bdf8', spd: 1.4 },
-							{ rx: 135 * scaleX, ry: 28 * scaleY, rot: 0.35 - tilt, color: '#ec4899', spd: -1.9 },
-							{ rx: 195 * scaleX, ry: 40 * scaleY, rot: 0.06 + tilt * 0.5, color: '#a78bfa', spd: 1.1 }
+							{ rx: 165 * scaleX, ry: 34 * scaleY, rot: -0.25 + orbitalTilt, color: '#38bdf8', spd: 0.44 },
+							{ rx: 135 * scaleX, ry: 28 * scaleY, rot: 0.35 - orbitalTilt, color: '#ec4899', spd: -0.58 },
+							{ rx: 195 * scaleX, ry: 40 * scaleY, rot: 0.06 + orbitalTilt * 0.5, color: '#a78bfa', spd: 0.34 }
 						];
 						ctx.save();
 						ctx.translate(w / 2, h / 2);
