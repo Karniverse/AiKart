@@ -1,5 +1,5 @@
 <script>
-	import { downloadOriginalImage, formatBytes } from '#lib/gallery.js';
+	import { boostGlowColor, downloadOriginalImage, formatBytes } from '#lib/gallery.js';
 
 	let {
 		image,
@@ -22,10 +22,16 @@
 	);
 
 	let cardTransformStyle = $derived.by(() => {
-		const primaryColor = ambientGlow && image.colors?.[0] ? image.colors[0] : '';
-		const glowVar = primaryColor ? `--card-ambient: ${primaryColor}55;` : '';
+		if (!ambientGlow) {
+			return hovering
+				? `transform: perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) translateY(-3px);`
+				: '';
+		}
+		const c1 = boostGlowColor(image.colors?.[0] || '#8b5cf6');
+		const c2 = boostGlowColor(image.colors?.[1] || image.colors?.[0] || '#38bdf8');
+		const glowVar = `--card-glow-1: ${c1}; --card-glow-2: ${c2};`;
 		if (hovering) {
-			return `${glowVar} transform: perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) translateY(-3px);`;
+			return `${glowVar} transform: perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) translateY(-4px);`;
 		}
 		return glowVar;
 	});
@@ -88,14 +94,14 @@
 		class="image-trigger"
 		style={aspectStyle}
 		onclick={onOpen}
-		aria-label={`View ${image.name}`}
+		aria-label={`View ${image.title || image.name}`}
 	>
 		{#if !loaded}
 			<div class="skeleton" aria-hidden="true"></div>
 		{/if}
 		<img
 			src={image.thumb}
-			alt={image.name}
+			alt={image.title || image.name}
 			loading="lazy"
 			class:loaded
 			onload={() => (loaded = true)}
@@ -106,7 +112,7 @@
 
 	<div class="overlay">
 		<div class="overlay-info">
-			<p class="title" title={image.name}>{image.name}</p>
+			<p class="title" title={image.name}>{image.title || image.name}</p>
 			{#if metaLabel}
 				<span class="meta">{metaLabel}</span>
 			{/if}
@@ -161,10 +167,22 @@
 		transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
 	}
 
+	.card:hover {
+		transform: translateY(-4px);
+		border-color: var(--card-glow-1, var(--border-strong));
+		box-shadow:
+			0 0 0 1px var(--card-glow-1, rgba(139, 92, 246, 0.55)),
+			0 16px 38px -6px color-mix(in srgb, var(--card-glow-1, #8b5cf6) 65%, transparent),
+			0 0 46px -8px color-mix(in srgb, var(--card-glow-2, #38bdf8) 50%, transparent);
+	}
+
 	.card.tilting {
 		transition: transform 0.08s linear, box-shadow 0.22s ease, border-color 0.22s ease;
-		border-color: var(--border-strong);
-		box-shadow: 0 12px 30px -6px var(--card-ambient, rgba(139, 92, 246, 0.35)), var(--shadow-glow);
+		border-color: var(--card-glow-1, var(--border-strong));
+		box-shadow:
+			0 0 0 2px var(--card-glow-1, rgba(139, 92, 246, 0.7)),
+			0 20px 44px -6px color-mix(in srgb, var(--card-glow-1, #8b5cf6) 75%, transparent),
+			0 0 58px -6px color-mix(in srgb, var(--card-glow-2, #38bdf8) 60%, transparent);
 	}
 
 	.image-trigger {

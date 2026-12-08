@@ -15,6 +15,32 @@ function resolveAbsoluteUrl(base, rawPath) {
 	return `${base}${encodedPath}`;
 }
 
+function formatDisplayTitle(rawName, meta) {
+	const name = (rawName || 'Artwork').trim();
+	const isTechnicalName =
+		/^(?:upscaled|seedvr2|comfyui|img|image|output|txt2img|img2img)[_-]/i.test(name) ||
+		/^\d{4}[-_]\d{2}[-_]\d{2}/.test(name);
+
+	if (isTechnicalName && meta?.prompt) {
+		const cleanPrompt = meta.prompt.replace(/\s+/g, ' ').replace(/[,\s.;:]+$/, '').trim();
+		const words = cleanPrompt.split(' ').slice(0, 8).join(' ');
+		if (words.length >= 6) {
+			return cleanPrompt.length > words.length ? `${words}…` : words;
+		}
+	}
+
+	const cleaned = name
+		.replace(/^\d{1,6}[-_]+/, '')
+		.replace(/[-_](?:[A-Za-z0-9.]+XL|[A-Za-z0-9._]*v\d+[A-Za-z0-9._]*)[-_]\d{5,}$/i, '')
+		.replace(/[-_]\d{6,}$/, '')
+		.replace(/[_]+/g, ' ')
+		.replace(/\s*[-–]\s*$/, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+	return cleaned || name;
+}
+
 export async function onRequest(context) {
 	const { request, env } = context;
 
@@ -57,7 +83,8 @@ export async function onRequest(context) {
 			return response;
 		}
 
-		const title = `${match.name} — AiKart`;
+		const displayTitle = formatDisplayTitle(match.name, match.meta);
+		const title = `${displayTitle} — AiKart`;
 		const imageUrl = resolveAbsoluteUrl(
 			hostBase,
 			match.large || match.full || match.thumb || match.original

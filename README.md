@@ -4,8 +4,10 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
 
 ## Features
 
+- **Interactive Kinetic Header (`AnimatedHeader`):** Full-card live background replacing the static GIF with 5 lightweight GPU/Canvas/SVG effects (**Plasma** liquid metaballs, **Vortex** gravity swirl, **Swarm** bioluminescent fireflies, **Kaleido** 8-fold symmetry, and **Orbitals** 3D gyro rings) that randomize on page reload and can be switched manually.
 - **Dark & Light Themes + Installable PWA:** Obsidian dark default and clean light mode (`localStorage`), plus `manifest.webmanifest` and SvelteKit service worker shell caching for home-screen installation.
-- **Balanced Uncropped Masonry Grid:** Responsive masonry layout with **Grid Density** selection (`Compact`, `Cozy`, `Large`), exact aspect ratios with shimmer placeholders, and progressive batching (`48` cards per batch via `IntersectionObserver`).
+- **Balanced Uncropped Masonry Grid:** Responsive masonry layout with **Grid Density** selection (`Compact`, `Cozy`, `Large` default), exact aspect ratios with shimmer placeholders, and progressive batching (`48` cards per batch via `IntersectionObserver`).
+- **Clean Display Titles:** Automatically formats noisy AI filenames/timestamps into readable titles on cards and headers while keeping raw filenames searchable, intact in downloads, and visible in the Lightbox Info drawer.
 - **3D Tilt & Holographic Foil Cards:** Pointer-tracked subtle 3D tilt and specular sheen on desktop hover, plus quick **Favorite (`♥`)** and **Download Original** buttons.
 - **Search, Favorites, Color Palette, Filtering & Sorting:**
   - Live search by artwork name, AI prompt, or model (`/` shortcut to focus).
@@ -42,7 +44,8 @@ AiKart/
 │   └── lib/
 │       ├── gallery.js                  # Manifest/HTML loader, favorites, share & download helpers
 │       └── components/
-│           ├── IntroCard.svelte        # Hero banner, stats, Surprise, Slideshow, Theme & Help
+│           ├── IntroCard.svelte        # Hero bar, stats, Surprise, Slideshow, Theme & Help
+│           ├── AnimatedHeader.svelte   # Full-card Plasma/Vortex/Swarm/Kaleido/Orbitals hero background
 │           ├── SearchBox.svelte        # Search input, orientation pills, Favs filter & sort
 │           ├── Gallery.svelte          # Balanced masonry grid, progressive batching & states
 │           ├── GalleryCard.svelte      # Uncropped card, shimmer, 3D tilt, fav & download
@@ -132,7 +135,6 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
 ## Future Ideas
 
 - Model filter pills auto-generated from `meta.model`
-- Clean display title formatting on gallery cards
 
 ## License
 

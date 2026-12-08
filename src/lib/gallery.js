@@ -112,6 +112,94 @@ export function matchesColorBucket(colors, bucket) {
 }
 
 /**
+ * Boost a #RRGGBB hex color's saturation and lightness so ambient glows stay vivid
+ * even when an artwork's dominant palette contains dark shadows.
+ * @param {string} hex
+ * @returns {string}
+ */
+export function boostGlowColor(hex) {
+	const match = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+	if (!match) return '#8b5cf6';
+
+	const num = parseInt(match[1], 16);
+	let r = ((num >> 16) & 255) / 255;
+	let g = ((num >> 8) & 255) / 255;
+	let b = (num & 255) / 255;
+
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const delta = max - min;
+	let l = (max + min) / 2;
+	let s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+
+	let h = 0;
+	if (delta !== 0) {
+		if (max === r) h = ((g - b) / delta) % 6;
+		else if (max === g) h = (b - r) / delta + 2;
+		else h = (r - g) / delta + 4;
+		h /= 6;
+		if (h < 0) h += 1;
+	} else {
+		h = 0.72; // Neutral grays lift gently toward soft violet
+	}
+
+	s = Math.max(s, 0.72);
+	l = Math.max(0.52, Math.min(0.68, l < 0.4 ? 0.56 : l));
+
+	const hue2rgb = (p, q, t) => {
+		if (t < 0) t += 1;
+		if (t > 1) t -= 1;
+		if (t < 1 / 6) return p + (q - p) * 6 * t;
+		if (t < 1 / 2) return q;
+		if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+		return p;
+	};
+
+	const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+	const p = 2 * l - q;
+	const nr = Math.round(hue2rgb(p, q, h + 1 / 3) * 255);
+	const ng = Math.round(hue2rgb(p, q, h) * 255);
+	const nb = Math.round(hue2rgb(p, q, h - 1 / 3) * 255);
+
+	return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * Build a human-friendly display title from a raw AI artwork filename (and optional prompt),
+ * while leaving `image.name` intact for search, `?art=` links, and original downloads.
+ * @param {string} rawName
+ * @param {{ prompt?: string } | null} [meta]
+ * @returns {string}
+ */
+export function formatDisplayTitle(rawName, meta = null) {
+	const name = (rawName || 'Artwork').trim();
+	const isTechnicalName = /^(?:upscaled|seedvr2|comfyui|img|image|output|txt2img|img2img)[_-]/i.test(name) ||
+		/^\d{4}[-_]\d{2}[-_]\d{2}/.test(name);
+
+	if (isTechnicalName && meta?.prompt) {
+		const cleanPrompt = meta.prompt
+			.replace(/\s+/g, ' ')
+			.replace(/[,\s.;:]+$/, '')
+			.trim();
+		const words = cleanPrompt.split(' ').slice(0, 8).join(' ');
+		if (words.length >= 6) {
+			return cleanPrompt.length > words.length ? `${words}…` : words;
+		}
+	}
+
+	let cleaned = name
+		.replace(/^\d{1,6}[-_]+/, '')
+		.replace(/[-_](?:[A-Za-z0-9.]+XL|[A-Za-z0-9._]*v\d+[A-Za-z0-9._]*)[-_]\d{5,}$/i, '')
+		.replace(/[-_]\d{6,}$/, '')
+		.replace(/[_]+/g, ' ')
+		.replace(/\s*[-–]\s*$/, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+	return cleaned || name;
+}
+
+/**
  * Determine image orientation from pixel dimensions.
  * @param {number} width
  * @param {number} height
@@ -259,6 +347,7 @@ export function parseHtmlDirectoryListing(html, baseUrl) {
 
 		entries.push({
 			name: decodedName,
+			title: formatDisplayTitle(decodedName),
 			thumb: `${base}thumbnail/${encodedName}`,
 			full: `${base}large/${encodedName}`,
 			original: `${base}original/${encodedName}`,
@@ -292,8 +381,11 @@ function normalizeManifestEntries(data, base) {
 		const thumbPath = item.thumb || largePath;
 		const originalPath = item.original || item.full || largePath;
 
+		const meta = item.meta && typeof item.meta === 'object' ? item.meta : null;
+
 		return {
 			name,
+			title: formatDisplayTitle(name, meta),
 			thumb: resolveAssetUrl(base, thumbPath),
 			full: resolveAssetUrl(base, largePath),
 			original: resolveAssetUrl(base, originalPath),
@@ -301,7 +393,7 @@ function normalizeManifestEntries(data, base) {
 			height: Number(item.height) || 0,
 			size: Number(item.size) || 0,
 			date: item.date ? new Date(item.date).getTime() || 0 : 0,
-			meta: item.meta && typeof item.meta === 'object' ? item.meta : null,
+			meta,
 			colors: Array.isArray(item.colors)
 				? item.colors.filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
 				: []
@@ -356,9 +448,9 @@ export async function fetchGalleryImages(hostUrl = DEFAULT_HOST_URL) {
  * Local sample entries using bundled static assets for offline UI testing.
  */
 export function getSampleImages() {
-	return [
+	const samples = [
 		{
-			name: 'Celestial Banner (Landscape Sample)',
+			name: '2310-An old, abandoned lighthouse stands tall-animaPencilXL_v500-475840262',
 			thumb: '/header.gif',
 			full: '/header.gif',
 			original: '/header.gif',
@@ -379,7 +471,7 @@ export function getSampleImages() {
 			}
 		},
 		{
-			name: 'Error Horizon (Landscape Sample)',
+			name: 'Upscaled_2025-12-18-19,08_zImageTurboAIO_46880646565862',
 			thumb: '/error.jpg',
 			full: '/error.jpg',
 			original: '/error.jpg',
@@ -407,4 +499,9 @@ export function getSampleImages() {
 			}
 		}
 	];
+
+	return samples.map((item) => ({
+		...item,
+		title: formatDisplayTitle(item.name, item.meta)
+	}));
 }

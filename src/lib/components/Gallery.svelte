@@ -9,7 +9,7 @@
 		selectedIndex = $bindable(null),
 		favoriteNames = new Set(),
 		ambientGlow = true,
-		density = 'cozy',
+		density = 'large',
 		loading = false,
 		errorMessage = '',
 		onLoadSamples = null,
@@ -168,7 +168,7 @@
 
 <style>
 	.gallery-wrap {
-		max-width: 1680px;
+		max-width: 1840px;
 		margin: 0 auto;
 		padding: 0 1rem 3rem;
 	}

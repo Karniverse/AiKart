@@ -171,7 +171,7 @@
 	}
 
 	.toolbar-wrap {
-		max-width: 1680px;
+		max-width: 1840px;
 		margin: 0 auto;
 		padding: 0.4rem 1rem 1rem;
 	}

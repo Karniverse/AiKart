@@ -1,6 +1,7 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import {
+		boostGlowColor,
 		buildShareUrl,
 		downloadOriginalImage,
 		formatBytes,
@@ -31,11 +32,18 @@
 		selectedIndex !== null && images[selectedIndex] ? images[selectedIndex] : null
 	);
 
+	let glowColors = $derived.by(() => {
+		if (!ambientGlow || !selectedImage) return null;
+		const c1 = boostGlowColor(selectedImage.colors?.[0] || '#8b5cf6');
+		const c2 = boostGlowColor(selectedImage.colors?.[1] || selectedImage.colors?.[0] || '#38bdf8');
+		const c3 = boostGlowColor(selectedImage.colors?.[2] || c1);
+		return { c1, c2, c3 };
+	});
+
 	let ambientStyle = $derived.by(() => {
-		if (!ambientGlow || !selectedImage?.colors?.length) return '';
-		const c1 = selectedImage.colors[0];
-		const c2 = selectedImage.colors[1] || c1;
-		return `background-image: radial-gradient(circle at 24% 38%, ${c1}42 0%, transparent 56%), radial-gradient(circle at 76% 62%, ${c2}38 0%, transparent 56%);`;
+		if (!glowColors) return '';
+		const { c1, c2, c3 } = glowColors;
+		return `background-image: radial-gradient(circle at 20% 35%, ${c1}7a 0%, transparent 56%), radial-gradient(circle at 80% 65%, ${c2}6b 0%, transparent 56%), radial-gradient(circle at 50% 50%, ${c3}4d 0%, transparent 65%);`;
 	});
 
 	let isFavorite = $derived(selectedImage ? favoriteNames.has(selectedImage.name) : false);
@@ -207,7 +215,7 @@
 	>
 		<div class="top-bar">
 			<div class="title-block">
-				<h2 class="title" title={selectedImage.name}>{selectedImage.name}</h2>
+				<h2 class="title" title={selectedImage.name}>{selectedImage.title || selectedImage.name}</h2>
 				<p class="subtitle">
 					<span>{selectedIndex + 1} / {images.length}</span>
 					{#if metaText}
@@ -362,6 +370,14 @@
 					&#10094;
 				</button>
 
+				{#if glowColors}
+					<div
+						class="stage-aura"
+						style={`background: radial-gradient(circle at 35% 40%, ${glowColors.c1}, transparent 62%), radial-gradient(circle at 68% 60%, ${glowColors.c2}, transparent 62%);`}
+						aria-hidden="true"
+					></div>
+				{/if}
+
 				{#if frameMode === 'phone'}
 					<div class="mockup-phone">
 						<img class="mockup-bg" src={selectedImage.full} alt={selectedImage.name} />
@@ -421,6 +437,10 @@
 					</div>
 
 					<dl class="meta-grid">
+						<div class="span-2">
+							<dt>Filename</dt>
+							<dd>{selectedImage.name}</dd>
+						</div>
 						{#if selectedImage.width > 0 && selectedImage.height > 0}
 							<div>
 								<dt>Resolution</dt>
@@ -669,6 +689,25 @@
 		justify-content: center;
 		padding: 14px 62px;
 		overflow: hidden;
+	}
+
+	.stage-aura {
+		position: absolute;
+		width: min(76vw, 760px);
+		height: min(68dvh, 620px);
+		border-radius: 50%;
+		filter: blur(76px);
+		opacity: 0.72;
+		pointer-events: none;
+		z-index: 0;
+		transition: background 0.4s ease;
+	}
+
+	.stage-zoom-btn,
+	.mockup-phone,
+	.mockup-desktop {
+		position: relative;
+		z-index: 1;
 	}
 
 	.stage.zoomed {

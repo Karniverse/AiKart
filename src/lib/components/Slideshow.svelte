@@ -1,7 +1,7 @@
 <script>
 	import { untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { downloadOriginalImage } from '#lib/gallery.js';
+	import { boostGlowColor, downloadOriginalImage } from '#lib/gallery.js';
 
 	let {
 		images = [],
@@ -125,11 +125,16 @@
 
 	let currentImage = $derived(activeList[currentIndex] || null);
 
+	let glowColors = $derived.by(() => {
+		if (!ambientGlow || !currentImage) return null;
+		const c1 = boostGlowColor(currentImage.colors?.[0] || '#8b5cf6');
+		const c2 = boostGlowColor(currentImage.colors?.[1] || currentImage.colors?.[0] || '#38bdf8');
+		return { c1, c2 };
+	});
+
 	let ambientStyle = $derived.by(() => {
-		if (!ambientGlow || !currentImage?.colors?.length) return '';
-		const c1 = currentImage.colors[0];
-		const c2 = currentImage.colors[1] || c1;
-		return `background-image: radial-gradient(circle at 25% 42%, ${c1}48 0%, transparent 56%), radial-gradient(circle at 75% 58%, ${c2}40 0%, transparent 56%);`;
+		if (!glowColors) return '';
+		return `background-image: radial-gradient(circle at 22% 40%, ${glowColors.c1}80 0%, transparent 58%), radial-gradient(circle at 78% 60%, ${glowColors.c2}70 0%, transparent 58%);`;
 	});
 </script>
 
@@ -149,6 +154,14 @@
 		onkeydown={handleKeyDown}
 		transition:fade={{ duration: 180 }}
 	>
+		{#if glowColors}
+			<div
+				class="slide-aura"
+				style={`background: radial-gradient(circle at 35% 40%, ${glowColors.c1}, transparent 62%), radial-gradient(circle at 68% 60%, ${glowColors.c2}, transparent 62%);`}
+				aria-hidden="true"
+			></div>
+		{/if}
+
 		{#key `${currentImage.full}-${slideKey}`}
 			<img
 				class="slide-img"
@@ -168,7 +181,7 @@
 			onclick={(event) => event.stopPropagation()}
 		>
 			<div class="hud-meta">
-				<span class="hud-title" title={currentImage.name}>{currentImage.name}</span>
+				<span class="hud-title" title={currentImage.name}>{currentImage.title || currentImage.name}</span>
 				<span class="hud-count">{currentIndex + 1} / {activeList.length}</span>
 			</div>
 
@@ -305,6 +318,18 @@
 		overflow: hidden;
 	}
 
+	.slide-aura {
+		position: absolute;
+		width: min(82vw, 900px);
+		height: min(74dvh, 720px);
+		border-radius: 50%;
+		filter: blur(85px);
+		opacity: 0.72;
+		pointer-events: none;
+		z-index: 0;
+		transition: background 0.45s ease;
+	}
+
 	.slide-img {
 		position: absolute;
 		max-width: 96%;
@@ -312,6 +337,7 @@
 		object-fit: contain;
 		border-radius: 10px;
 		user-select: none;
+		z-index: 1;
 	}
 
 	.slide-img.ken-burns {

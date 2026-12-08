@@ -22,7 +22,7 @@
 	let searchQuery = $state('');
 	let orientation = $state('all');
 	let sortBy = $state('newest');
-	let density = $state('cozy');
+	let density = $state('large');
 	let favoritesOnly = $state(false);
 	let colorFilter = $state('all');
 	let ambientGlow = $state(true);
