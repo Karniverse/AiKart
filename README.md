@@ -9,22 +9,23 @@ A fast, responsive personal AI art & wallpaper gallery built with **SvelteKit (S
 - **Balanced Uncropped Masonry Grid:** Responsive masonry layout with **Grid Density** selection (`Compact`, `Cozy`, `Large` default), exact aspect ratios with shimmer placeholders, and progressive batching (`48` cards per batch via `IntersectionObserver`).
 - **Clean Display Titles:** Automatically formats noisy AI filenames/timestamps into readable titles on cards and headers while keeping raw filenames searchable, intact in downloads, and visible in the Lightbox Info drawer.
 - **3D Tilt & Holographic Foil Cards:** Pointer-tracked subtle 3D tilt and specular sheen on desktop hover, plus quick **Favorite (`♥`)** and **Download Original** buttons.
-- **Search, Favorites, Color Palette, Filtering & Sorting:**
+- **Search, Favorites, Screen Match, Color Palette, Filtering & Sorting:**
   - Live search by artwork name, AI prompt, or model (`/` shortcut to focus).
-  - Orientation pills (`All`, `Portrait`, `Landscape`, `Square`), **Favorites (`♥`)** filter persisted in `localStorage`, and perceptual **Dominant Color Palette** swatches.
-  - Sorting (`Newest first`, `Oldest first`, `Name (A–Z)`, `Largest file`).
+  - Orientation pills (`All`, `Portrait`, `Landscape`, `Square`), **Fits Screen** 1-click aspect-ratio match filter, **Favorites (`♥`)** filter persisted in `localStorage`, and perceptual **Dominant Color Palette** swatches.
+  - Sorting (`Newest created`, `Oldest created`, `Recently added`, `Name (A–Z)`, `Largest file`) powered by EXIF / PNG `Creation Time` / filename timestamps with upload-time fallback.
 - **3-Tier Image Delivery (`thumbnail` / `large` / `original`):**
   - Grid & thumbnail strip load compressed `thumbnail/*.webp`.
   - Lightbox & slideshow load full-resolution compressed `large/*.webp` with neighbor preloading.
   - Download buttons fetch untouched `original/` files via CORS Blob download.
-- **Upgraded Lightbox Viewer:**
+- **Upgraded Lightbox Viewer (with View Transitions):**
+  - Smooth thumbnail-to-Lightbox morph via native `document.startViewTransition` when opening and closing.
   - **Details & AI Recipe Sidebar (`I`):** Hidden behind a top-bar **Info** button; displays file metadata, clickable dominant hex palette chips, plus embedded AI generation recipe (`Model`, `Sampler`, `Steps`, `CFG`, `Seed`, `Prompt` with 1-click Copy, and `Negative Prompt`) when present.
   - **Ambient Glow (`Glow`):** Dynamically tints the Lightbox and Slideshow backdrop using the active artwork's extracted palette colors.
   - **Wallpaper Framing Preview (`Frame`):** Preview how an artwork looks cropped inside a **Phone Lockscreen** or **Desktop** mockup before downloading.
   - **Shareable Deep-Links (`Share`) & Dynamic `og:image`:** Copies a direct `?art=<name>` URL; Cloudflare Pages middleware (`functions/_middleware.js`) injects dynamic Open Graph `og:image` / `og:title` tags for rich chat link previews.
-  - **Zoom (`Z`), Favorites (`F`), Keyboard (`←`/`→`/`Esc`), Touch Swipe, and Auto-Scrolling Strip.**
+  - **Fullscreen Art-Frame Mode (`F`), Zoom (`Z`), Favorites (`L`), Keyboard (`←`/`→`/`Esc`), Touch Swipe, and Auto-Scrolling Strip:** True fullscreen mode in both Lightbox and Slideshow hides controls and the mouse cursor on idle for distraction-free viewing.
 - **Fullscreen Slideshow (`Slideshow`), Random Jump (`Surprise` / `S`), & Back to Top:**
-  - Auto-hiding glass HUD, play/pause (`Space`), previous/next (`←`/`→`), `Random` vs `In Order`, **Ken Burns Motion (`On`/`Off`)**, **All vs Favorites** toggle, configurable duration (`3s`–`12s`), progress bar, and original download, plus a floating **Back to Top** progress button on scroll.
+  - Auto-hiding glass HUD, true Fullscreen (`F`) with idle cursor hiding, play/pause (`Space`), previous/next (`←`/`→`), `Random` vs `In Order`, **Ken Burns Motion (`On`/`Off`)**, **All vs Favorites** toggle, configurable duration (`3s`–`12s`), progress bar, and original download, plus a floating **Back to Top** progress button on scroll.
 - **Keyboard Shortcuts Modal (`?`):** Quick reference modal accessible anytime.
 - **Offline Preview Mode:** Built-in sample gallery via `?demo=1` (or fallback button when the remote host is unreachable).
 
@@ -105,6 +106,8 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
     "height": 2560,
     "size": 2249069,
     "date": 1739382180575,
+    "created": 1739382180575,
+    "added": 1739400120000,
     "colors": ["#8b5cf6", "#38bdf8", "#1e1b4b"],
     "meta": {
       "prompt": "...",
@@ -135,6 +138,10 @@ VITE_IMAGE_HOST=https://images.karmukil.in/
 ## Future Ideas
 
 - Model filter pills auto-generated from `meta.model`
+- **8K Pixel Loupe:** Interactive circular magnifying lens on Lightbox hover for inspecting 4K/8K textures
+- "Similar Vibe" visual recommendations in Lightbox Info (`colors` + `meta.model`)
+- Batch `.zip` download of Favorites
+- Subfolder-based automatic albums in `aikart-sync.sh`
 
 ## License
 

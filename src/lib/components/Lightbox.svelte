@@ -4,9 +4,12 @@
 		boostGlowColor,
 		buildShareUrl,
 		downloadOriginalImage,
+		exitFullscreenIfActive,
 		formatBytes,
 		formatDate,
-		getOrientation
+		getOrientation,
+		isFullscreenActive,
+		toggleFullscreen
 	} from '#lib/gallery.js';
 
 	let {
@@ -14,19 +17,27 @@
 		selectedIndex = $bindable(null),
 		favoriteNames = new Set(),
 		ambientGlow = true,
+		onClose = null,
 		onToggleFavorite = () => {},
 		onToggleAmbient = () => {}
 	} = $props();
 
+	const hasViewTransition =
+		typeof document !== 'undefined' && typeof document.startViewTransition === 'function';
+
 	let zoomed = $state(false);
 	let showInfo = $state(false);
 	let frameMode = $state('none'); // 'none' | 'phone' | 'desktop'
+	let isFullscreen = $state(false);
+	let hudVisible = $state(true);
+	let lightboxEl = $state(null);
 	let downloading = $state(false);
 	let copiedShare = $state(false);
 	let copiedPrompt = $state(false);
 	let copiedHex = $state('');
 	let stripEl = $state(null);
 	let startX = 0;
+	let hideTimer;
 
 	let selectedImage = $derived(
 		selectedIndex !== null && images[selectedIndex] ? images[selectedIndex] : null
@@ -64,10 +75,38 @@
 		return Boolean(m && (m.prompt || m.negative || m.model || m.seed || m.steps || m.sampler || m.cfg));
 	});
 
+	function syncFullscreen() {
+		isFullscreen = isFullscreenActive();
+		revealHud();
+	}
+
+	function revealHud() {
+		hudVisible = true;
+		clearTimeout(hideTimer);
+		if (isFullscreen && !showInfo && !zoomed && selectedIndex !== null) {
+			hideTimer = setTimeout(() => {
+				hudVisible = false;
+			}, 2800);
+		}
+	}
+
+	async function handleToggleFullscreen() {
+		await toggleFullscreen(lightboxEl);
+		syncFullscreen();
+	}
+
 	function close() {
-		selectedIndex = null;
+		clearTimeout(hideTimer);
+		exitFullscreenIfActive();
+		isFullscreen = false;
+		hudVisible = true;
 		zoomed = false;
 		frameMode = 'none';
+		if (onClose) {
+			onClose();
+		} else {
+			selectedIndex = null;
+		}
 	}
 
 	function handleBackdropClick(event) {
@@ -163,6 +202,7 @@
 
 	function handleKeyDown(event) {
 		if (selectedIndex === null) return;
+		revealHud();
 		if (event.key === 'ArrowRight') {
 			event.stopPropagation();
 			next();
@@ -179,13 +219,20 @@
 			event.stopPropagation();
 			showInfo = !showInfo;
 		} else if (event.key === 'f' || event.key === 'F') {
+			event.preventDefault();
+			event.stopPropagation();
+			handleToggleFullscreen();
+		} else if (event.key === 'l' || event.key === 'L') {
 			event.stopPropagation();
 			if (selectedImage) onToggleFavorite(selectedImage);
 		}
 	}
 
 	$effect(() => {
-		if (selectedIndex === null) return;
+		if (selectedIndex === null) {
+			clearTimeout(hideTimer);
+			return;
+		}
 
 		for (const offset of [-1, 1]) {
 			const neighbor = images[selectedIndex + offset];
@@ -197,21 +244,29 @@
 
 		const activeBtn = stripEl?.querySelector(`[data-index="${selectedIndex}"]`);
 		activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+		return () => clearTimeout(hideTimer);
 	});
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
+<svelte:document onfullscreenchange={syncFullscreen} onwebkitfullscreenchange={syncFullscreen} />
 
 {#if selectedImage}
 	<div
+		bind:this={lightboxEl}
 		class="lightbox"
+		class:is-fullscreen={isFullscreen}
+		class:hud-hidden={isFullscreen && !hudVisible && !showInfo && !zoomed}
 		style={ambientStyle}
 		role="dialog"
 		aria-modal="true"
 		aria-label="Image viewer"
 		tabindex="-1"
+		onmousemove={revealHud}
+		ontouchstart={revealHud}
 		onkeydown={handleKeyDown}
-		transition:fade={{ duration: 150 }}
+		transition:fade={{ duration: hasViewTransition ? 0 : 150 }}
 	>
 		<div class="top-bar">
 			<div class="title-block">
@@ -297,10 +352,37 @@
 				<button
 					type="button"
 					class="bar-btn"
+					class:active={isFullscreen}
+					onclick={handleToggleFullscreen}
+					aria-label={isFullscreen ? 'Exit fullscreen art-frame' : 'Fullscreen art-frame'}
+					aria-pressed={isFullscreen}
+					title="Fullscreen Art-Frame (F)"
+				>
+					{#if isFullscreen}
+						<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M8 3v3a2 2 0 0 1-2 2H3" />
+							<path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+							<path d="M3 16h3a2 2 0 0 1 2 2v3" />
+							<path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+						</svg>
+					{:else}
+						<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M15 3h6v6" />
+							<path d="M9 21H3v-6" />
+							<path d="M21 3l-7 7" />
+							<path d="M3 21l7-7" />
+						</svg>
+					{/if}
+					<span class="btn-label">{isFullscreen ? 'Exit' : 'Full'}</span>
+				</button>
+
+				<button
+					type="button"
+					class="bar-btn"
 					class:fav-active={isFavorite}
 					onclick={() => onToggleFavorite(selectedImage)}
 					aria-label={isFavorite ? 'Remove favorite' : 'Add to favorites'}
-					title="Favorite (F)"
+					title="Favorite (L)"
 				>
 					<svg viewBox="0 0 24 24" width="17" height="17" fill={isFavorite ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
@@ -410,6 +492,7 @@
 						<img
 							class="stage-img"
 							class:zoomed
+							style={!zoomed ? 'view-transition-name: aikart-hero;' : ''}
 							src={selectedImage.full}
 							alt={selectedImage.name}
 						/>
@@ -579,6 +662,56 @@
 		-webkit-backdrop-filter: blur(16px);
 		color: #f3f4f8;
 		z-index: 1000;
+	}
+
+	.lightbox.is-fullscreen .top-bar {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 6;
+		transition: opacity 0.28s ease, transform 0.28s ease;
+	}
+
+	.lightbox.is-fullscreen .strip {
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		right: 0;
+		z-index: 6;
+		transition: opacity 0.28s ease, transform 0.28s ease;
+	}
+
+	.lightbox.is-fullscreen .stage {
+		padding: 4px 8px;
+	}
+
+	.lightbox.is-fullscreen .stage-img:not(.zoomed) {
+		max-width: calc(100vw - 16px);
+		max-height: calc(100dvh - 12px);
+		border-radius: 4px;
+	}
+
+	.lightbox.hud-hidden .top-bar {
+		opacity: 0;
+		transform: translateY(-10px);
+		pointer-events: none;
+	}
+
+	.lightbox.hud-hidden .strip {
+		opacity: 0;
+		transform: translateY(10px);
+		pointer-events: none;
+	}
+
+	.lightbox.hud-hidden .nav-btn {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.lightbox.hud-hidden .stage,
+	.lightbox.hud-hidden .stage-zoom-btn {
+		cursor: none;
 	}
 
 	.top-bar {
@@ -760,7 +893,7 @@
 		height: min(70dvh, 560px);
 		width: calc(min(70dvh, 560px) * 9 / 19.5);
 		border-radius: 34px;
-		border: 6px solid #262b3d;
+		border: 4px solid #262b3d;
 		overflow: hidden;
 		background: #090b12;
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
@@ -772,8 +905,8 @@
 		width: min(78vw, 760px);
 		max-height: 68dvh;
 		aspect-ratio: 16 / 9;
-		border-radius: 14px;
-		border: 6px solid #262b3d;
+		border-radius: 12px;
+		border: 4px solid #262b3d;
 		overflow: hidden;
 		background: #090b12;
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
@@ -1142,6 +1275,7 @@
 		.bar-actions {
 			width: 100%;
 			justify-content: space-between;
+			gap: 4px;
 		}
 
 		.btn-label {
@@ -1150,13 +1284,17 @@
 
 		.bar-btn {
 			flex: 1;
-			max-width: 44px;
+			max-width: 38px;
 			height: 36px;
 			padding: 0;
 		}
 
 		.stage {
 			padding: 10px;
+		}
+
+		.lightbox.is-fullscreen .stage {
+			padding: 4px;
 		}
 
 		.stage-img {

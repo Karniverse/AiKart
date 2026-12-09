@@ -1,4 +1,5 @@
 <script>
+	import { tick } from 'svelte';
 	import GalleryCard from '#lib/components/GalleryCard.svelte';
 	import Lightbox from '#lib/components/Lightbox.svelte';
 
@@ -21,6 +22,49 @@
 	let innerWidth = $state(1200);
 	let visibleLimit = $state(BATCH_SIZE);
 	let sentinelEl = $state(null);
+	let transitioningIndex = $state(null);
+
+	async function openLightbox(index) {
+		const reduced =
+			typeof window !== 'undefined' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (typeof document === 'undefined' || !document.startViewTransition || reduced) {
+			selectedIndex = index;
+			return;
+		}
+		transitioningIndex = index;
+		await tick();
+		const transition = document.startViewTransition(async () => {
+			transitioningIndex = null;
+			selectedIndex = index;
+			await tick();
+		});
+		transition.finished.catch(() => {});
+	}
+
+	async function closeLightbox() {
+		const closingIdx = selectedIndex;
+		if (closingIdx === null) return;
+		const reduced =
+			typeof window !== 'undefined' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (
+			typeof document === 'undefined' ||
+			!document.startViewTransition ||
+			reduced ||
+			closingIdx >= visibleLimit
+		) {
+			selectedIndex = null;
+			return;
+		}
+		const transition = document.startViewTransition(async () => {
+			selectedIndex = null;
+			transitioningIndex = closingIdx;
+			await tick();
+		});
+		await transition.finished.catch(() => {});
+		transitioningIndex = null;
+	}
 
 	let columnCount = $derived.by(() => {
 		if (density === 'compact') {
@@ -142,7 +186,8 @@
 							image={item.image}
 							isFavorite={favoriteNames.has(item.image.name)}
 							{ambientGlow}
-							onOpen={() => (selectedIndex = item.index)}
+							viewTransitionActive={transitioningIndex === item.index}
+							onOpen={() => openLightbox(item.index)}
 							{onToggleFavorite}
 						/>
 					{/each}
@@ -164,7 +209,15 @@
 	{/if}
 </section>
 
-<Lightbox {images} bind:selectedIndex {favoriteNames} {ambientGlow} {onToggleFavorite} {onToggleAmbient} />
+<Lightbox
+	{images}
+	bind:selectedIndex
+	{favoriteNames}
+	{ambientGlow}
+	onClose={closeLightbox}
+	{onToggleFavorite}
+	{onToggleAmbient}
+/>
 
 <style>
 	.gallery-wrap {

@@ -5,6 +5,7 @@
 		image,
 		isFavorite = false,
 		ambientGlow = true,
+		viewTransitionActive = false,
 		onOpen = () => {},
 		onToggleFavorite = () => {}
 	} = $props();
@@ -104,6 +105,7 @@
 			alt={image.title || image.name}
 			loading="lazy"
 			class:loaded
+			style={viewTransitionActive ? 'view-transition-name: aikart-hero;' : ''}
 			onload={() => (loaded = true)}
 			onerror={() => (loaded = true)}
 		/>

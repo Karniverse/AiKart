@@ -11,6 +11,7 @@
 		getSampleImages,
 		getOrientation,
 		matchesColorBucket,
+		matchesScreenAspect,
 		loadFavoriteNames,
 		saveFavoriteNames,
 		DEFAULT_HOST_URL
@@ -24,6 +25,9 @@
 	let sortBy = $state('newest');
 	let density = $state('large');
 	let favoritesOnly = $state(false);
+	let fitsScreen = $state(false);
+	let screenRatio = $state(16 / 9);
+	let screenLabel = $state('');
 	let colorFilter = $state('all');
 	let ambientGlow = $state(true);
 	let favoriteList = $state([]);
@@ -43,6 +47,7 @@
 
 		const list = images.filter((img) => {
 			if (favoritesOnly && !favoriteNames.has(img.name)) return false;
+			if (fitsScreen && !matchesScreenAspect(img.width, img.height, screenRatio)) return false;
 			if (!matchesColorBucket(img.colors, colorFilter)) return false;
 			if (orientation !== 'all') {
 				const orient = getOrientation(img.width, img.height);
@@ -61,13 +66,21 @@
 
 		const sorted = [...list];
 		if (sortBy === 'newest') {
-			sorted.sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
+			sorted.sort(
+				(a, b) => (b.created || b.date) - (a.created || a.date) || a.name.localeCompare(b.name)
+			);
 		} else if (sortBy === 'oldest') {
-			sorted.sort((a, b) => a.date - b.date || a.name.localeCompare(b.name));
+			sorted.sort(
+				(a, b) => (a.created || a.date) - (b.created || b.date) || a.name.localeCompare(b.name)
+			);
+		} else if (sortBy === 'added') {
+			sorted.sort(
+				(a, b) => (b.added || b.date) - (a.added || a.date) || a.name.localeCompare(b.name)
+			);
 		} else if (sortBy === 'name') {
 			sorted.sort((a, b) => a.name.localeCompare(b.name));
 		} else if (sortBy === 'largest') {
-			sorted.sort((a, b) => (b.size || 0) - (a.size || 0) || b.date - a.date);
+			sorted.sort((a, b) => (b.size || 0) - (a.size || 0) || (b.created || b.date) - (a.created || a.date));
 		}
 		return sorted;
 	});
@@ -101,6 +114,7 @@
 		searchQuery = '';
 		orientation = 'all';
 		favoritesOnly = false;
+		fitsScreen = false;
 		colorFilter = 'all';
 		sortBy = 'newest';
 	}
@@ -170,6 +184,13 @@
 	onMount(async () => {
 		theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 		favoriteList = loadFavoriteNames();
+		if (window.screen?.width && window.screen?.height) {
+			screenRatio = window.screen.width / window.screen.height;
+			screenLabel = `${window.screen.width}×${window.screen.height}`;
+		} else {
+			screenRatio = window.innerWidth / Math.max(1, window.innerHeight);
+			screenLabel = `${window.innerWidth}×${window.innerHeight}`;
+		}
 		try {
 			const savedGlow = localStorage.getItem('aikart-ambient-glow');
 			if (savedGlow === '0') ambientGlow = false;
@@ -228,6 +249,8 @@
 		bind:sortBy
 		bind:density={() => density, setDensity}
 		bind:favoritesOnly
+		bind:fitsScreen
+		{screenLabel}
 		bind:colorFilter
 		favoriteCount={favoriteImages.length}
 		{hasColors}

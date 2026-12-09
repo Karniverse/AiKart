@@ -112,6 +112,22 @@ export function matchesColorBucket(colors, bucket) {
 }
 
 /**
+ * Check whether an artwork's aspect ratio fits the user's screen comfortably.
+ * @param {number} width
+ * @param {number} height
+ * @param {number} screenRatio
+ * @returns {boolean}
+ */
+export function matchesScreenAspect(width, height, screenRatio) {
+	if (!width || !height || !screenRatio) return false;
+	const artRatio = width / height;
+	const sameOrientation = (screenRatio >= 1 && artRatio >= 0.95) || (screenRatio < 1 && artRatio <= 1.05);
+	if (!sameOrientation) return false;
+	const ratioDiff = Math.max(screenRatio / artRatio, artRatio / screenRatio);
+	return ratioDiff <= 1.5;
+}
+
+/**
  * Boost a #RRGGBB hex color's saturation and lightness so ambient glows stay vivid
  * even when an artwork's dominant palette contains dark shadows.
  * @param {string} hex
@@ -374,6 +390,37 @@ function resolveAssetUrl(base, rawPath) {
 	return `${base}${encodedPath}`;
 }
 
+/**
+ * Extract an embedded creation timestamp from common artwork filename patterns
+ * (e.g. "Upscaled_2025-12-18-19,08_..." or "IMG_20251218_190832").
+ * @param {string} name
+ * @returns {number}
+ */
+export function parseFilenameDateMs(name) {
+	const raw = (name || '').trim();
+	const sepMatch =
+		/(?<!\d)(20\d{2})[-_.](\d{2})[-_.](\d{2})(?:[-_ T](\d{2})[,:._-](\d{2})(?:[,:._-](\d{2}))?)?(?!\d)/.exec(
+			raw
+		);
+	const compactMatch = !sepMatch
+		? /(?<!\d)(20\d{2})(\d{2})(\d{2})(?:[-_ ]?(\d{2})(\d{2})(\d{2})?)?(?!\d)/.exec(raw)
+		: null;
+	const match = sepMatch || compactMatch;
+	if (!match) return 0;
+
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const hour = Number(match[4] || 0);
+	const minute = Number(match[5] || 0);
+	const second = Number(match[6] || 0);
+	if (year < 2015 || year > 2035 || month < 1 || month > 12 || day < 1 || day > 31) return 0;
+	if (hour > 23 || minute > 59 || second > 59) return 0;
+
+	const ms = new Date(year, month - 1, day, hour, minute, second).getTime();
+	return Number.isNaN(ms) ? 0 : ms;
+}
+
 function normalizeManifestEntries(data, base) {
 	return data.map((item) => {
 		const name = item.name || item.file || 'Artwork';
@@ -382,6 +429,12 @@ function normalizeManifestEntries(data, base) {
 		const originalPath = item.original || item.full || largePath;
 
 		const meta = item.meta && typeof item.meta === 'object' ? item.meta : null;
+		const rawDate = item.date ? new Date(item.date).getTime() || 0 : 0;
+		const added = item.added ? new Date(item.added).getTime() || 0 : rawDate;
+		const created = item.created
+			? new Date(item.created).getTime() || 0
+			: parseFilenameDateMs(name) || rawDate;
+		const displayDate = created || rawDate;
 
 		return {
 			name,
@@ -392,7 +445,9 @@ function normalizeManifestEntries(data, base) {
 			width: Number(item.width) || 0,
 			height: Number(item.height) || 0,
 			size: Number(item.size) || 0,
-			date: item.date ? new Date(item.date).getTime() || 0 : 0,
+			date: displayDate,
+			created: displayDate,
+			added: added || displayDate,
 			meta,
 			colors: Array.isArray(item.colors)
 				? item.colors.filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
@@ -500,8 +555,67 @@ export function getSampleImages() {
 		}
 	];
 
-	return samples.map((item) => ({
-		...item,
-		title: formatDisplayTitle(item.name, item.meta)
-	}));
+	return samples.map((item) => {
+		const created = parseFilenameDateMs(item.name) || item.date;
+		return {
+			...item,
+			date: created,
+			created,
+			added: item.date,
+			title: formatDisplayTitle(item.name, item.meta)
+		};
+	});
+}
+
+/**
+ * Check whether any element is currently displayed in browser fullscreen mode.
+ * @returns {boolean}
+ */
+export function isFullscreenActive() {
+	if (typeof document === 'undefined') return false;
+	return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+/**
+ * Exit browser fullscreen mode if currently active.
+ * @returns {Promise<void>}
+ */
+export async function exitFullscreenIfActive() {
+	if (!isFullscreenActive()) return;
+	try {
+		if (document.exitFullscreen) {
+			await document.exitFullscreen();
+		} else if (document.webkitExitFullscreen) {
+			document.webkitExitFullscreen();
+		}
+	} catch {
+		// Ignore fullscreen exit rejections from sandboxed/unsupported environments.
+	}
+}
+
+/**
+ * Toggle browser fullscreen mode for a given element (defaults to documentElement).
+ * @param {HTMLElement | null} [targetEl]
+ * @returns {Promise<boolean>}
+ */
+export async function toggleFullscreen(targetEl = null) {
+	if (typeof document === 'undefined') return false;
+	if (isFullscreenActive()) {
+		await exitFullscreenIfActive();
+		return false;
+	}
+	const el = targetEl || document.documentElement;
+	try {
+		if (el.requestFullscreen) {
+			await el.requestFullscreen();
+			return true;
+		}
+		if (el.webkitRequestFullscreen) {
+			el.webkitRequestFullscreen();
+			return true;
+		}
+	} catch {
+		// Ignore fullscreen request rejections from blocked/unsupported contexts.
+	}
+	return isFullscreenActive();
 }

@@ -89,7 +89,7 @@ run_sync() {
     local tmp_list="/tmp/aikart-image-list.txt"
 
     python3 - "$ORIG_DIR" "$LARGE_DIR" "$THUMB_DIR" "$MANIFEST" "$tmp_json" "$tmp_list" "${IM_IDENTIFY[*]}" "${IM_CONVERT[*]}" <<'PY'
-import json, os, re, struct, subprocess, sys, zlib
+import datetime, email.utils, json, os, re, struct, subprocess, sys, zlib
 
 orig_dir, large_dir, thumb_dir, existing_manifest, out_json, out_list, identify_cmd, convert_cmd = sys.argv[1:9]
 identify_parts = identify_cmd.split()
@@ -245,9 +245,107 @@ def parse_comfy_prompt(raw_json):
     return meta or None
 
 
-def extract_ai_meta(path, ext):
+def parse_datetime_value(raw):
+    val = (raw or '').strip().strip('\x00')
+    if not val:
+        return 0
+    # Handle EXIF format "YYYY:MM:DD HH:MM:SS"
+    exif_m = re.match(r'^(\d{4}):(\d{2}):(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?', val)
+    if exif_m:
+        y, mo, d = int(exif_m.group(1)), int(exif_m.group(2)), int(exif_m.group(3))
+        hh = int(exif_m.group(4) or 0)
+        mm = int(exif_m.group(5) or 0)
+        ss = int(exif_m.group(6) or 0)
+        try:
+            return int(datetime.datetime(y, mo, d, hh, mm, ss).timestamp() * 1000)
+        except Exception:
+            pass
+    try:
+        iso_clean = val.replace('Z', '+00:00')
+        dt = datetime.datetime.fromisoformat(iso_clean)
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        pass
+    try:
+        dt = email.utils.parsedate_to_datetime(val)
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        pass
+    return 0
+
+
+def parse_filename_date(fname):
+    stem = os.path.splitext(fname)[0]
+    # Matches YYYY-MM-DD[-_ ,T]HH[,._-:]MM([,._-:]SS)? or YYYY-MM-DD
+    m = re.search(
+        r'(?<!\d)(20\d{2})[-_.](\d{2})[-_.](\d{2})(?:[-_ T](\d{2})[,:._-](\d{2})(?:[,:._-](\d{2}))?)?(?!\d)',
+        stem
+    )
+    if not m:
+        # Matches compact IMG_20251218_190832 or 20251218-190832 or 20251218
+        m = re.search(
+            r'(?<!\d)(20\d{2})(\d{2})(\d{2})(?:[-_ ]?(\d{2})(\d{2})(\d{2})?)?(?!\d)',
+            stem
+        )
+    if not m:
+        return 0
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    hh = int(m.group(4) or 0)
+    mm = int(m.group(5) or 0)
+    ss = int(m.group(6) or 0)
+    if not (2015 <= y <= 2035 and 1 <= mo <= 12 and 1 <= d <= 31 and hh <= 23 and mm <= 59 and ss <= 59):
+        return 0
+    try:
+        return int(datetime.datetime(y, mo, d, hh, mm, ss).timestamp() * 1000)
+    except Exception:
+        return 0
+
+
+def extract_creation_date_ms(path, fname, ext, st, png_chunks=None):
+    # 1. Embedded EXIF / XMP creation tags (camera, upscaler, Photoshop, etc.)
+    try:
+        res = subprocess.run(
+            identify_parts + [
+                '-format',
+                '%[EXIF:DateTimeOriginal]\n%[EXIF:CreateDate]\n%[EXIF:DateTimeDigitized]\n%[XMP:CreateDate]\n%[XMP:DateCreated]',
+                f'{path}[0]'
+            ],
+            capture_output=True, text=True, timeout=10
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                ts = parse_datetime_value(line)
+                if ts > 0:
+                    return ts
+    except Exception:
+        pass
+
+    # 2. Embedded PNG tEXt / iTXt Creation Time chunks
     if ext == '.png':
-        chunks = read_png_chunks(path)
+        chunks = png_chunks if png_chunks is not None else read_png_chunks(path)
+        for key in ('Creation Time', 'creation time', 'CreateDate', 'Created', 'Generation time', 'Date'):
+            for ck, cv in chunks.items():
+                if ck.lower() == key.lower():
+                    ts = parse_datetime_value(cv)
+                    if ts > 0:
+                        return ts
+
+    # 3. Embedded timestamp inside filename (e.g. 2025-12-18-19,08)
+    fname_ts = parse_filename_date(fname)
+    if fname_ts > 0:
+        return fname_ts
+
+    # 4. Earliest valid filesystem timestamp (preserving pre-upload mtime/birthtime)
+    candidates = [st.st_mtime]
+    btime = getattr(st, 'st_birthtime', 0)
+    if btime and btime > 0:
+        candidates.append(btime)
+    return int(min(candidates) * 1000)
+
+
+def extract_ai_meta(path, ext, png_chunks=None):
+    if ext == '.png':
+        chunks = png_chunks if png_chunks is not None else read_png_chunks(path)
         if 'parameters' in chunks:
             parsed = parse_a1111_params(chunks['parameters'])
             if parsed:
@@ -331,11 +429,13 @@ for fname in os.listdir(orig_dir):
     if (
         cached
         and cached.get('size') == st.st_size
-        and cached.get('date') == mtime_ms
+        and cached.get('added') == mtime_ms
+        and 'created' in cached
         and 'colors' in cached
     ):
         width = int(cached.get('width') or 0)
         height = int(cached.get('height') or 0)
+        created_ms = int(cached.get('created') or mtime_ms)
         ai_meta = cached.get('meta')
         colors = cached.get('colors') or []
     else:
@@ -351,7 +451,9 @@ for fname in os.listdir(orig_dir):
                     width, height = int(parts[0]), int(parts[1])
         except Exception:
             pass
-        ai_meta = extract_ai_meta(orig_path, ext)
+        png_chunks = read_png_chunks(orig_path) if ext == '.png' else None
+        created_ms = extract_creation_date_ms(orig_path, fname, ext, st, png_chunks)
+        ai_meta = extract_ai_meta(orig_path, ext, png_chunks)
         sample_for_colors = thumb_abs if os.path.isfile(thumb_abs) else orig_path
         colors = extract_dominant_colors(sample_for_colors)
 
@@ -363,7 +465,9 @@ for fname in os.listdir(orig_dir):
         "width": width,
         "height": height,
         "size": st.st_size,
-        "date": mtime_ms,
+        "date": created_ms,
+        "created": created_ms,
+        "added": mtime_ms,
         "colors": colors
     }
     if ai_meta:

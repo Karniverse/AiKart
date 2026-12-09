@@ -10,7 +10,8 @@
 		{ keys: '← / →', desc: 'Previous or next artwork (Lightbox & Slideshow)' },
 		{ keys: 'Z', desc: 'Toggle zoom (Lightbox)' },
 		{ keys: 'I', desc: 'Toggle AI generation recipe & info (Lightbox)' },
-		{ keys: 'F', desc: 'Toggle favorite (Lightbox)' },
+		{ keys: 'F', desc: 'Toggle Fullscreen Art-Frame (Lightbox & Slideshow)' },
+		{ keys: 'L', desc: 'Toggle favorite (Lightbox)' },
 		{ keys: 'Space', desc: 'Play or pause (Slideshow)' },
 		{ keys: 'Esc', desc: 'Close active viewer or modal' }
 	];

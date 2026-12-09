@@ -113,3 +113,9 @@ select {
 	background: var(--border-strong);
 	border-radius: 999px;
 }
+
+::view-transition-old(aikart-hero),
+::view-transition-new(aikart-hero) {
+	animation-duration: 0.32s;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -5,8 +5,10 @@
 		query = $bindable(''),
 		orientation = $bindable('all'),
 		sortBy = $bindable('newest'),
-		density = $bindable('cozy'),
+		density = $bindable('large'),
 		favoritesOnly = $bindable(false),
+		fitsScreen = $bindable(false),
+		screenLabel = '',
 		colorFilter = $bindable('all'),
 		favoriteCount = 0,
 		hasColors = false
@@ -108,11 +110,28 @@
 					<span>Favs ({favoriteCount})</span>
 				</button>
 
+				<button
+					type="button"
+					class="screen-filter-btn"
+					class:active={fitsScreen}
+					aria-pressed={fitsScreen}
+					onclick={() => (fitsScreen = !fitsScreen)}
+					title={screenLabel ? `Match your ${screenLabel} screen aspect ratio` : 'Match your screen aspect ratio'}
+				>
+					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+						<line x1="8" y1="21" x2="16" y2="21" />
+						<line x1="12" y1="17" x2="12" y2="21" />
+					</svg>
+					<span>Fits Screen</span>
+				</button>
+
 				<label class="sort-wrap">
 					<span class="sr-only">Sort images</span>
 					<select class="sort-select" bind:value={sortBy} aria-label="Sort images">
-						<option value="newest">Newest first</option>
-						<option value="oldest">Oldest first</option>
+						<option value="newest">Newest created</option>
+						<option value="oldest">Oldest created</option>
+						<option value="added">Recently added</option>
 						<option value="name">Name (A–Z)</option>
 						<option value="largest">Largest file</option>
 					</select>
@@ -306,7 +325,8 @@
 		color: var(--accent-contrast);
 	}
 
-	.fav-filter-btn {
+	.fav-filter-btn,
+	.screen-filter-btn {
 		height: 2.45rem;
 		padding: 0 0.75rem;
 		display: inline-flex;
@@ -324,7 +344,8 @@
 		transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 	}
 
-	.fav-filter-btn:hover {
+	.fav-filter-btn:hover,
+	.screen-filter-btn:hover {
 		color: var(--text-primary);
 		background: var(--bg-pill-hover);
 	}
@@ -333,6 +354,12 @@
 		background: rgba(225, 29, 72, 0.18);
 		border-color: rgba(251, 113, 133, 0.6);
 		color: #fb7185;
+	}
+
+	.screen-filter-btn.active {
+		background: rgba(139, 92, 246, 0.2);
+		border-color: var(--accent);
+		color: var(--text-primary);
 	}
 
 	.sort-select {
@@ -460,10 +487,15 @@
 		}
 
 		.fav-filter-btn,
+		.screen-filter-btn,
 		.sort-wrap,
 		.sort-select {
 			width: 100%;
 			font-size: 0.84rem;
+		}
+
+		.sort-wrap {
+			grid-column: 1 / -1;
 		}
 
 		.color-row {

@@ -1,7 +1,13 @@
 <script>
 	import { untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { boostGlowColor, downloadOriginalImage } from '#lib/gallery.js';
+	import {
+		boostGlowColor,
+		downloadOriginalImage,
+		exitFullscreenIfActive,
+		isFullscreenActive,
+		toggleFullscreen
+	} from '#lib/gallery.js';
 
 	let {
 		images = [],
@@ -19,6 +25,8 @@
 	let sourceMode = $state('all'); // 'all' | 'favorites'
 	let intervalSec = $state(5);
 	let hudVisible = $state(true);
+	let isFullscreen = $state(false);
+	let slideshowEl = $state(null);
 	let downloading = $state(false);
 	let slideKey = $state(0);
 
@@ -53,6 +61,22 @@
 		slideKey += 1;
 	}
 
+	function syncFullscreen() {
+		isFullscreen = isFullscreenActive();
+	}
+
+	async function handleToggleFullscreen() {
+		await toggleFullscreen(slideshowEl);
+		syncFullscreen();
+		revealHud();
+	}
+
+	function closeSlideshow() {
+		exitFullscreenIfActive();
+		isFullscreen = false;
+		onClose();
+	}
+
 	function revealHud() {
 		hudVisible = true;
 		clearTimeout(hideTimer);
@@ -79,11 +103,15 @@
 		revealHud();
 		if (event.key === 'Escape') {
 			event.stopPropagation();
-			onClose();
+			closeSlideshow();
 		} else if (event.key === ' ') {
 			event.preventDefault();
 			event.stopPropagation();
 			isPlaying = !isPlaying;
+		} else if (event.key === 'f' || event.key === 'F') {
+			event.preventDefault();
+			event.stopPropagation();
+			handleToggleFullscreen();
 		} else if (event.key === 'ArrowRight') {
 			event.stopPropagation();
 			goNext();
@@ -139,10 +167,14 @@
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
+<svelte:document onfullscreenchange={syncFullscreen} onwebkitfullscreenchange={syncFullscreen} />
 
 {#if active && currentImage}
 	<div
+		bind:this={slideshowEl}
 		class="slideshow"
+		class:hide-cursor={!hudVisible && isPlaying}
+		class:is-fullscreen={isFullscreen}
 		style={ambientStyle}
 		role="dialog"
 		aria-modal="true"
@@ -275,6 +307,33 @@
 				<button
 					type="button"
 					class="hud-btn"
+					class:active={isFullscreen}
+					onclick={handleToggleFullscreen}
+					aria-label={isFullscreen ? 'Exit fullscreen art-frame' : 'Enter fullscreen art-frame'}
+					aria-pressed={isFullscreen}
+					title="Toggle Fullscreen Art-Frame (F)"
+				>
+					{#if isFullscreen}
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M8 3v3a2 2 0 0 1-2 2H3" />
+							<path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+							<path d="M3 16h3a2 2 0 0 1 2 2v3" />
+							<path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+						</svg>
+					{:else}
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M15 3h6v6" />
+							<path d="M9 21H3v-6" />
+							<path d="M21 3l-7 7" />
+							<path d="M3 21l7-7" />
+						</svg>
+					{/if}
+					<span>{isFullscreen ? 'Exit FS' : 'Fullscreen'}</span>
+				</button>
+
+				<button
+					type="button"
+					class="hud-btn"
 					onclick={handleDownload}
 					disabled={downloading}
 					aria-label="Download original"
@@ -285,7 +344,7 @@
 				<button
 					type="button"
 					class="hud-btn close"
-					onclick={onClose}
+					onclick={closeSlideshow}
 					aria-label="Close slideshow"
 				>
 					&times;
@@ -318,6 +377,16 @@
 		overflow: hidden;
 	}
 
+	.slideshow.hide-cursor {
+		cursor: none;
+	}
+
+	.slideshow.is-fullscreen .slide-img {
+		max-width: 99.6%;
+		max-height: 99.2%;
+		border-radius: 4px;
+	}
+
 	.slide-aura {
 		position: absolute;
 		width: min(82vw, 900px);
@@ -332,10 +401,10 @@
 
 	.slide-img {
 		position: absolute;
-		max-width: 96%;
-		max-height: 94%;
+		max-width: 98.5%;
+		max-height: 97.5%;
 		object-fit: contain;
-		border-radius: 10px;
+		border-radius: 6px;
 		user-select: none;
 		z-index: 1;
 	}
@@ -425,6 +494,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		gap: 0.35rem;
 		border-radius: 0.65rem;
 		border: 1px solid rgba(255, 255, 255, 0.16);
 		background: rgba(255, 255, 255, 0.08);
